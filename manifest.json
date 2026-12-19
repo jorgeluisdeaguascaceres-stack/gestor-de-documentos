@@ -1,19 +1,19 @@
 {
   "name": "Sanasalud IPS",
   "short_name": "Sanasalud IPS",
-  "start_url": "/",
+  "start_url": ".",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#0284c7",
+  "theme_color": "#ffffff",
   "icons": [
     {
-      "src": "/logo-sanasalud.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/logo-sanasalud.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"

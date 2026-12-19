@@ -1,0 +1,62 @@
+Sanasalud IPS · ícono real en PC y celular
+=========================================
+
+QUÉ SE ENTREGÓ (5 archivos, listos para reemplazar)
+  1. icon-192.png        -> el logo cuadrado (fondo blanco, márgenes centrados)
+  2. icon-512.png        -> el mismo logo en 512x512
+  3. manifest.json       -> manifiesto nuevo (rutas relativas ./icon-192.png y ./icon-512.png)
+  4. index.html          -> SOLO cambió el <head> (title/manifest/icon/apple-touch-icon).
+                            Ningún módulo, formulario, script ni estilo fue tocado.
+  5. logo-sanasalud.png  -> OPCIONAL. Copia con el nombre viejo, solo por si un navegador
+                            tiene cacheado el manifiesto anterior. Se puede omitir.
+
+DÓNDE VAN (importante)
+  En esta versión NO existe la carpeta "public". El servidor (server.js) publica
+  la carpeta raíz del proyecto, es decir, la misma carpeta donde está index.html.
+  Por eso los íconos deben quedar JUNTO a index.html:
+
+    /  index.html
+    /  manifest.json
+    /  icon-192.png      <-- nuevo
+    /  icon-512.png      <-- nuevo
+    /  server.js  app.js  nube.js  styles.css ... (sin cambios)
+
+  Si en tu hosting los archivos estáticos se sirven desde "public/", entonces
+  copia icon-192.png e icon-512.png también dentro de public/ y borra de public/
+  el logo-sanasalud.png viejo si existe.
+
+PASOS
+  1. Reemplaza los 4 archivos (index.html, manifest.json, icon-192.png, icon-512.png)
+     en el repositorio y despliega (Render redeploy).
+  2. VERIFICACIÓN OBLIGATORIA en el navegador, en este orden:
+       https://TU-DOMINIO/icon-192.png     -> debe verse el logo (imagen, NO la app)
+       https://TU-DOMINIO/icon-512.png     -> debe verse el logo
+       https://TU-DOMINIO/manifest.json    -> debe mostrar el JSON con "./icon-192.png"
+     Si en su lugar aparece la pantalla de la app o del login, el archivo NO está
+     subido: server.js devuelve index.html cuando un archivo no existe, y con HTML
+     el navegador nunca puede dibujar el ícono (por eso salía el ícono genérico).
+  3. Limpia cache: Ctrl+Shift+R en la página, y si la app está instalada, quítala
+     (chrome://apps) y vuelve a instalarla.
+
+WINDOWS
+  El acceso directo (.lnk) guarda la foto del ícono EN EL MOMENTO en que se crea;
+  no se actualiza solo. Después de desplegar:
+    - Borra el acceso directo viejo y crea uno nuevo (Chrome: menú > Guardar y
+      compartir > Crear acceso directo), o
+    - Ejecuta en Win+R:  ie4uinit.exe -show   (refresca la caché de íconos), o
+    - Borra %LocalAppData%\IconCache.db y reinicia el explorador.
+
+ANDROID
+  Chrome tampoco actualiza el ícono de un acceso ya creado: mantén presionado el
+  ícono viejo > Quitar / Desinstalar, y vuelve a entrar al sitio > menú >
+  "Agregar a la pantalla principal". Al reinstalarlo tomará icon-512.png.
+
+IPHONE
+  Safari usa apple-touch-icon (apunta a icon-512.png). Elimina el ícono de inicio
+  y agrégalo de nuevo desde Compartir > "Añadir a pantalla de inicio".
+
+NOTAS
+  - Ninguna ruta tiene login: los PNG y el manifest son archivos públicos.
+  - Los ?v=2 son solo para romper la caché; el servidor los ignora.
+  - No se modificó server.js. Si más adelante quieres que un archivo faltante
+    responda 404 en vez de devolver index.html, es un cambio de 2 líneas.
