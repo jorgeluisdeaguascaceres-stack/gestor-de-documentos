@@ -29,6 +29,40 @@
 
   // Avisa a app.js que la nube se encargará de arrancar (no arranque solo).
   window.__cloudWillBoot = true;
+  // app.js consulta esto para saber si la nube respondio de verdad.
+  window.__cloudOk = false;
+
+  /* Enlace publico = cualquiera que abra el link. Ahi SIEMPRE manda la nube:
+     si no responde, el sistema no deja entrar (nada de "modo local"). */
+  function esPublico(){
+    return (location.protocol === 'http:' || location.protocol === 'https:') &&
+           !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
+  }
+
+  /* Pantalla de bloqueo: reemplaza al login y al "crear usuario maestro". */
+  function bloquear(msg){
+    var gate = document.getElementById('gate'); if(!gate) return;
+    var g = gate.querySelector('.gbox') || gate;
+    gate.hidden = false;
+    ['gLogin','gAlta','gCambio','gNube'].forEach(function(id){
+      var e = document.getElementById(id); if(e) e.hidden = true;
+    });
+    var box = document.getElementById('gBloqueo');
+    if(!box){
+      box = document.createElement('div'); box.id = 'gBloqueo';
+      var h = document.createElement('h2'); h.textContent = 'Sin conexión con el servidor';
+      var p = document.createElement('p'); p.className = 'gsub'; p.id = 'gBloqueoTxt';
+      var b = document.createElement('button'); b.className = 'btn'; b.type = 'button';
+      b.textContent = 'Reintentar'; b.style.width = '100%';
+      b.addEventListener('click', function(){ location.reload(); });
+      box.appendChild(h); box.appendChild(p); box.appendChild(b);
+      g.appendChild(box);
+    }
+    box.hidden = false;
+    var t = document.getElementById('gBloqueoTxt');
+    if(t) t.textContent = msg || ('No se pudo conectar con el servidor de la clínica. Este sistema solo se entra con el usuario y la contraseña que le dio el administrador. Revisa tu internet y pulsa Reintentar.');
+  }
+  window.__bloquearNube = bloquear;
 
   function estado(txt, cls){
     var e = $('nubeEstado'); if(!e) return;
@@ -50,12 +84,13 @@
   /* ---------- sincronización ---------- */
   // Trae todo el estado compartido de la nube a este dispositivo.
   function syncPull(cb){
-    if(!sb){ if(cb) cb(); return; }
+    if(!sb){ if(cb) cb(false); return; }
     pulling = true;
     sb.from('app_state').select('key,data').then(function(res){
       var presentes = {};
+      var fallo = !res || !!res.error;
       try{
-        if(res && res.data && typeof store !== 'undefined'){
+        if(!fallo && res.data && typeof store !== 'undefined'){
           res.data.forEach(function(row){
             if(SYNC_KEYS.indexOf(row.key) >= 0 && row.data != null){
               store.setSilent(row.key, row.data);
@@ -65,10 +100,10 @@
         }
       }finally{
         pulling = false;
-        sembrarNube(presentes);
-        if(cb) cb();
+        if(!fallo) sembrarNube(presentes);
+        if(cb) cb(!fallo);
       }
-    }, function(){ pulling = false; if(cb) cb(); });
+    }, function(){ pulling = false; if(cb) cb(false); });
   }
 
   // Si la nube aún no tiene datos de una clave pero este dispositivo SÍ
@@ -93,6 +128,10 @@
   window.cloudPush = function(key, value){
     if(!sb || pulling) return;
     if(SYNC_KEYS.indexOf(key) < 0) return;
+    // Candado: si este equipo arranco sin nube (modo local), NUNCA sube la
+    // lista de usuarios. Asi un maestro inventado en un PC no borra los
+    // usuarios reales que ya estan publicados.
+    if(key === 'usuarios' && window.__cloudOk !== true) return;
     try{
       sb.from('app_state').upsert({ key: key, data: value }, { onConflict: 'key' })
         .then(function(){}, function(){});
@@ -134,8 +173,12 @@
     estado('Conectando…', 'nube-check');
     sb = crearCliente(DEFAULT_CFG);
     if(!sb){
-      // Sin internet o sin componente de nube: la app funciona igual (local).
-      estado('Sin conexión (modo local)', 'nube-off');
+      estado('Sin conexión', 'nube-off');
+      if(esPublico()){
+        // Link publico: NO se arranca en modo local ni se ofrece crear maestro.
+        bloquear();
+        return;
+      }
       iniciarApp();
       return;
     }
@@ -143,12 +186,22 @@
     var listo = false;
     var finalizar = function(ok){
       if(listo) return; listo = true;
-      estado(ok ? null : 'Sin conexión (modo local)', ok ? '' : 'nube-off');
-      iniciarApp();
+      if(ok){
+        window.__cloudOk = true;
+        estado(null);
+        iniciarApp();
+        return;
+      }
+      estado('Sin conexión', 'nube-off');
+      if(esPublico()){
+        bloquear();
+        return;
+      }
+      iniciarApp();   // solo en el PC del administrador (archivo local)
     };
-    // Red de seguridad: si la nube tarda demasiado, arranca igual con lo local.
-    setTimeout(function(){ finalizar(false); }, 6000);
-    syncPull(function(){ finalizar(true); });
+    // Red de seguridad: si la nube no responde a tiempo, se bloquea el link.
+    setTimeout(function(){ finalizar(false); }, 10000);
+    syncPull(function(ok){ finalizar(ok !== false); });
   }
 
   if(document.readyState === 'loading'){

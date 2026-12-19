@@ -1,0 +1,152 @@
+NEXUSMED - ACCESO CERRADO
+Paquete listo para publicar. Esto reemplaza lo que hoy esta en linea.
+
+========================================================================
+1) QUE ES ESTO
+========================================================================
+Es el proyecto real de NEXUSMED (el mismo que sirve
+registro-medico-ambulatorio.onrender.com), con los archivos ya corregidos.
+No es una app nueva ni otra version: es su sistema, con el acceso cerrado.
+Solo cambian tres archivos: app.js, nube.js y server.js.
+Los datos, las facturas, los soportes, las notas y los usuarios NO se tocan.
+
+========================================================================
+2) QUE QUEDO CERRADO (la regla que usted pidio)
+========================================================================
+1. SIEMPRE pide usuario y contrasena. No hay forma de entrar sin clave.
+2. NUNCA aparece "Crear usuario maestro" en el link publico.
+   Si alguien abre el link desde cualquier navegador o equipo del mundo,
+   solo ve la pantalla de ingreso.
+3. Si en ese momento la nube no responde, NO entra en "modo local":
+   muestra un aviso de "Sin conexion con el servidor" con un boton
+   Reintentar. Nadie puede quedar trabajando por fuera del control.
+4. Si la nube responde pero esta vacia (caso raro), tampoco ofrece crear
+   sistema: dice "Este sistema todavia no tiene usuarios habilitados".
+5. Candado extra: un equipo que arranco sin nube (modo local) NO puede
+   subir su lista de usuarios a la nube. Asi un maestro inventado en un PC
+   no borra ni pisa los usuarios reales que ya estan publicados.
+6. La sesion dura 12 horas y se renueva sola mientras la persona trabaja.
+   Pasado ese tiempo, o si cierra y abre despues del plazo, vuelve a pedir
+   usuario y clave.
+7. La pagina pide a los buscadores que no la indexen (noindex + robots.txt)
+   y no guarda en cache el html/js/css: los cambios se ven de una, sin Ctrl+F5.
+
+"Crear usuario maestro" solo existe todavia en el caso legitimo de montar
+el sistema desde cero en un computador de la IPS (abriendo la pagina de
+forma local) y con la nube vacia. En el link publico no existe.
+
+========================================================================
+3) COMO SE COMPORTA (probado, no supuesto)
+========================================================================
+
+ Caso                                      | Lo que ve la persona
+ ------------------------------------------|----------------------------
+ Link publico, nube responde con usuarios  | Usuario y contrasena
+ Link publico, nube caida o sin internet   | "Sin conexion" + Reintentar
+                                           | (no deja entrar, no crea nada)
+ Link publico, nube vacia                  | Usuario y contrasena
+                                           | (sin opcion de crear sistema)
+ Sesion vencida (mas de 12 horas)          | Usuario y contrasena
+ Clave equivocada                          | Aviso de error, con limite de
+                                           | intentos seguidos
+ PC de la IPS abierto en local, sin nube   | Si permite crear el maestro
+                                           | (montaje inicial)
+
+Pruebas hechas con el sistema corriendo de verdad, en navegador real:
+se verifico cada caso de la tabla, incluido el vencimiento de la sesion a
+las 13 horas y el reingreso con la clave correcta.
+
+========================================================================
+4) COMO PUBLICARLO (10 minutos)
+========================================================================
+Lo que se publica es el repositorio del proyecto. Render vuelve a leer ese
+repositorio solo, cada vez que usted sube cambios.
+
+Paso 1. Guarde este ZIP en el PC y descomprimalo.
+Paso 2. Entre al repositorio del proyecto en GitHub (el que ya esta
+        conectado a Render).
+Paso 3. Suba o reemplace los archivos que vienen en este paquete
+        (index.html, app.js, nube.js, server.js, robots.txt y los demas).
+        La forma facil: boton "Add file" > "Upload files", arrastra todo
+        el contenido del ZIP (no la carpeta) y confirme con "Commit changes".
+Paso 4. Espere 1 a 3 minutos. En Render, en el panel del servicio,
+        aparece "Deploying" y luego "Live".
+Paso 5. Abra el link en una ventana de incognito y revise el punto 5.
+
+No hay que crear un servicio nuevo ni cambiar la URL. Es el mismo link de
+siempre, con el acceso cerrado.
+
+========================================================================
+5) VERIFICACION DESPUES DE PUBLICAR (2 minutos)
+========================================================================
+Abra el link en una ventana de incognito (Ctrl+Shift+N):
+  a. Debe pedir usuario y contrasena. Correcto.
+  b. No debe aparecer "Crear usuario maestro" ni "Sin conexion (modo local)".
+  c. Pruebe agregar al final del link:  ?instalacion=1
+     Debe seguir pidiendo usuario y contrasena. Si aparece algo para crear
+     un sistema, NO quedo bien publicado (revise que subio el app.js y el
+     nube.js nuevos, no los viejos).
+  d. Entre con su usuario maestro. Todo debe estar igual: usuarios,
+     admisiones, notas, facturas y soportes.
+
+========================================================================
+6) USUARIOS Y CLAVES
+========================================================================
+- El maestro es el unico que crea usuarios, desde el modulo de usuarios
+  dentro del sistema (como siempre).
+- Para cambiar una clave: en la pantalla de ingreso, "Cambiar contrasena".
+- Si un usuario se va de la IPS: se desactiva, no se borra (asi no se
+  pierde el rastro de lo que hizo).
+- Si algun dia necesita montar el sistema desde cero en otro computador,
+  abra la pagina en ese computador de forma local (no por el link publico)
+  y ahi si aparece la opcion de crear el maestro.
+
+=========================================================================
+7) SI QUIERE QUE PIDA LA CLAVE EN CADA APERTURA
+========================================================================
+En app.js, arriba, esta:
+
+    const SESION_HORAS = 12;
+
+  - 12  = la sesion dura medio dia (lo que viene puesto).
+  - 0   = pide usuario y clave cada vez que se abre o se refresca.
+Cambie el numero, guarde y suba app.js otra vez a GitHub.
+
+========================================================================
+8) SI ALGO SALE MAL: COMO VOLVER ATRAS
+========================================================================
+Dentro del paquete hay una carpeta _ANTERIORES con los tres archivos tal
+como estaban antes (app.js, nube.js, server.js).
+
+Para revertir: suba esos tres archivos a GitHub en lugar de los nuevos y
+espere el redeploy. Queda exactamente como hoy esta en linea.
+
+Antes de subir cualquier cosa, haga una copia del repositorio actual (o
+descargue el ZIP desde GitHub con "Code > Download ZIP"). Asi siempre
+tiene dos llaves: la de adelante y la de atras.
+
+========================================================================
+9) COSAS QUE DEBE SABER (honestidad, no adorno)
+========================================================================
+- Esto cierra el acceso y evita que un visitante cree un sistema o pise los
+  usuarios. No es un blindaje total: la seguridad de fondo la da la base de
+  datos (Supabase). Recomendado, cuando tenga un rato: revisar que la tabla
+  app_state tenga RLS activo y politicas que solo permitan a usuarios
+  autenticados. Ese ajuste se hace alla, no en esta pagina.
+- La clave publica de Supabase viaja en el navegador: es normal y es
+  publica, pero por eso mismo el control fino debe estar en las politicas de
+  la base de datos.
+- Son datos de salud: Ley 1581. No comparta el link abierto en grupos ni en
+  redes. Mandelo solo a quien deba entrar. Ya pedimos a los buscadores que
+  no lo indexen, pero el link igual se puede reenviar.
+- El link sigue siendo el de Render; si Render duerme el servicio por falta
+  de uso, la primera apertura del dia puede tardar unos segundos. Es normal.
+- Esta carpeta LEEME-SEGURIDAD.txt es para usted, no hace falta subirla.
+  (Si la sube, no pasa nada: no la abre nadie.)
+
+========================================================================
+10) RESUMEN EN UNA LINEA
+========================================================================
+Suba estos archivos al mismo repositorio, espere el redeploy y verifique en
+incognito: usuario y contrasena siempre, y ni por el link ni con ?instalacion=1
+se puede crear un sistema nuevo.
