@@ -1,0 +1,31 @@
+NEXUSMED - solo se quito "Crear usuario maestro"
+
+QUE CAMBIO (nada mas):
+  app.js   -> en el link de internet ya no muestra "Crear usuario maestro".
+              Solo pide usuario y contrasena, como siempre fue.
+  nube.js  -> un candado invisible: un PC que arranca sin internet no sube
+              su lista de usuarios (para que no borre los usuarios reales).
+
+QUE NO CAMBIO:
+  Todo lo demas quedo igualito a como esta hoy en linea: no hay pantallas
+  nuevas, no se cierra la sesion, no se desconecta a nadie, los datos y los
+  usuarios siguen donde mismo. server.js, index.html, estilos: intactos.
+
+COMO SUBIRLO:
+  1. Descomprima el ZIP.
+  2. En GitHub, en el repositorio del proyecto: Add file > Upload files,
+     arrastre el contenido (los archivos, no la carpeta) y de clic en
+     Commit changes.
+  3. Espere 1 a 3 minutos a que Render diga "Live".
+
+COMO REVISAR:
+  Abra el link en incognito: debe salir solo Usuario / Contrasena, sin la
+  opcion de crear usuario maestro. Entre con su usuario de siempre.
+
+SI ALGO NO LE GUSTA:
+  Vuelva a subir el app.js y el nube.js que tiene hoy en el repositorio
+  (los puede bajar de GitHub antes de cambiarlos: Code > Download ZIP).
+  Con eso queda como estaba en 1 minuto.
+
+EN SU PC (localhost) sigue saliendo la opcion de crear el maestro, solo
+para el montaje inicial. Por el link de internet, nunca.

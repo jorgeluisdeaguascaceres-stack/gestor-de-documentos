@@ -105,45 +105,12 @@ function resolverFirma(n){
   }catch(_){}
   return (n && n.firma) || '';
 }
-/* Enlace publico: ahi SIEMPRE manda la nube. No hay "primer uso" ni modo local. */
-function esEnlacePublico(){
-  return (location.protocol==='http:' || location.protocol==='https:') &&
-         !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
-}
-function modoInstalacion(){
-  return /(?:\?|&)instalacion=1(?:&|$)/.test(location.search);
-}
-function puedeCrearMaestroAqui(){
-  if(!necesitaMaestro()) return false;
-  if(!esEnlacePublico()) return true;                       /* PC del administrador */
-  /* Por el link publico NO se crea sistema nunca. Ni con ?instalacion=1,
-     ni con la nube vacia, ni con ninguna combinacion de parametros. */
-  return false;
-}
 function necesitaMaestro(){ const l=usuarios(); return l.length===0 || !l.some(u=>u.rol==='maestro' && u.hash); }
-/* ---------------------------------------------------------------------------
-   DURACION DE LA SESION
-   El sistema SIEMPRE pide usuario y contrasena. Despues de entrar, la sesion
-   se conserva mientras se use y se cierra sola al pasar estas horas sin uso
-   (o al cerrar sesion). Para que pida la clave en CADA apertura, pon 0.
-   --------------------------------------------------------------------------- */
-const SESION_HORAS = 12;
-function sesionUser(){
-  const s = store.get('sesion',null);
-  if(!s || !s.usuario) return null;
-  const horas = (typeof SESION_HORAS === 'number') ? SESION_HORAS : 12;
-  if(horas > 0 && s.ts && (Date.now() - Number(s.ts)) > horas * 3600000){
-    store.set('sesion', null);      /* vencio: vuelve a pedir usuario y clave */
-    return null;
-  }
-  const u = usuarios().find(x=>x.usuario===s.usuario);
-  if(!(u && u.activo && u.hash)){ store.set('sesion', null); return null; }
-  /* se renueva sola mientras la persona sigue trabajando */
-  if(!s.ts || (Date.now() - Number(s.ts)) > 300000){
-    store.set('sesion', { usuario: s.usuario, ts: Date.now() });
-  }
-  return u;
-}
+/* El link publicado (http/https en internet) es solo para entrar con usuario y
+   contraseña: ahí NUNCA se ofrece crear el usuario maestro. La creación queda
+   únicamente para cuando el sistema se abre en el propio PC (localhost). */
+function esLinkPublico(){ try{ const h=location.hostname; return /^https?:$/.test(location.protocol) && !(h==='localhost'||h==='127.0.0.1'||h===''||/\.local$/.test(h)); }catch(e){ return false; } }
+function sesionUser(){ const s=store.get('sesion',null); if(!s) return null; const u=usuarios().find(x=>x.usuario===s.usuario); return (u && u.activo && u.hash)?u:null; }
 let CURRENT = null;
 function can(mod){ if(CURRENT && CURRENT.rol==='maestro') return true; return !!(CURRENT && CURRENT.perms && CURRENT.perms[mod]); }
 /* ¿el usuario actual puede CREAR o EDITAR una nota de este tipo? (VER siempre se permite) */
@@ -210,23 +177,11 @@ function aplicarPermisos(){
   document.querySelectorAll('.modcard').forEach(c=>{ c.style.display = can(c.getAttribute('data-view')) ? '' : 'none'; });
 }
 function mostrarGate(){
-  const publico = esEnlacePublico();
-  const alta = puedeCrearMaestroAqui();
-  const bloqueo = document.getElementById('gBloqueo'); if(bloqueo) bloqueo.hidden = true;
-  $('gAlta').hidden = !alta;
-  $('gLogin').hidden = !!alta;
+  const alta = necesitaMaestro() && !esLinkPublico();
+  $('gAlta').hidden = !alta; $('gLogin').hidden = alta;
   if($('gCambio')) $('gCambio').hidden = true;
   $('msgLogin').textContent=''; $('msgAlta').textContent='';
   $('gate').hidden = false;
-  /* Link publico sin nube confirmada: no se muestra login ni "crear maestro". */
-  if(publico && window.__cloudOk !== true){
-    if(typeof window.__bloquearNube === 'function') window.__bloquearNube();
-    return;
-  }
-  /* Link publico con la nube vacia: jamas se ofrece crear un sistema nuevo. */
-  if(publico && necesitaMaestro() && !alta){
-    $('msgLogin').textContent = 'Este sistema todavía no tiene usuarios habilitados. Comuníquese con el administrador de la IPS para que le cree su usuario y su clave.';
-  }
 }
 $('formLogin').addEventListener('submit', async (e)=>{ e.preventDefault();
   const err = await doLogin($('inUsuario').value.trim(), $('inClave').value);
@@ -234,10 +189,6 @@ $('formLogin').addEventListener('submit', async (e)=>{ e.preventDefault();
 });
 $('btnVer').addEventListener('click', ()=>{ const i=$('inClave'); i.type = i.type==='password'?'text':'password'; });
 $('formAlta').addEventListener('submit', async (e)=>{ e.preventDefault();
-  if(!puedeCrearMaestroAqui()){
-    flash($('msgAlta'),'En este enlace no se puede crear un usuario maestro. Pide al administrador que te cree el usuario y te de la clave.','err');
-    return;
-  }
   const usuario=$('altaUsuario').value.trim().toLowerCase(), c1=$('altaClave').value, c2=$('altaClave2').value;
   if(!/^[a-z0-9._-]{3,}$/.test(usuario)){ flash($('msgAlta'),'Usuario inválido (letras, números, punto, guion).','err'); return; }
   if(c1.length<5){ flash($('msgAlta'),'La contraseña debe tener al menos 5 caracteres.','err'); return; }

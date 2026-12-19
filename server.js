@@ -36,8 +36,6 @@ const SEGURIDAD = {
   'Referrer-Policy': 'no-referrer',
   'Strict-Transport-Security': 'max-age=15552000; includeSubDomains',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  /* Que el link no salga en buscadores: es un sistema privado de la IPS. */
-  'X-Robots-Tag': 'noindex, nofollow, noarchive',
   'Content-Security-Policy': [
     "default-src 'self'",
     "script-src 'self' https://cdn.jsdelivr.net",
@@ -74,7 +72,6 @@ const server = http.createServer((req, res) => {
       const fallback = path.join(ROOT, 'index.html');
       fs.readFile(fallback, (e2, buf) => {
         if (e2) { res.writeHead(404); res.end('Not Found'); return; }
-        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.writeHead(200, { 'Content-Type': TIPOS['.html'] });
         res.end(req.method === 'HEAD' ? undefined : buf);
       });
@@ -82,12 +79,6 @@ const server = http.createServer((req, res) => {
     }
     const ext = path.extname(filePath).toLowerCase();
     const tipo = TIPOS[ext] || 'application/octet-stream';
-    /* Sin cache en html/js/css: al publicar un cambio se ve de inmediato
-       (adios al Ctrl+F5). Las imagenes y fuentes si se pueden guardar. */
-    if(ext === '.html' || ext === '.js' || ext === '.css'){
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.setHeader('Pragma', 'no-cache');
-    }
     res.writeHead(200, { 'Content-Type': tipo });
     if (req.method === 'HEAD') { res.end(); return; }
     fs.createReadStream(filePath).pipe(res);
