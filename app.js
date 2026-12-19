@@ -590,6 +590,7 @@ function refreshPacList(){
 /* vuelve al listado de tipos */
 function regMostrarTipos(){
   regTipo=null; regPac=null;
+  regOcultarSugerencias();
   $('regTipos').hidden=false; $('regPanel').hidden=true;
 }
 /* abre el panel de un tipo concreto */
@@ -598,6 +599,7 @@ function regAbrirTipo(tipo){
   $('regTipoTit').textContent=tipo;
   $('regBuscar').value=''; $('regPacNom').value=''; $('regPacDoc').value='';
   $('regNueva').disabled=true; flash($('regMsg'),'');
+  regPrepararBuscador(); regOcultarSugerencias();   /* búsqueda explícita (sin auto-selección) */
   if(typeof actualizarBotonQuitarPac==='function') actualizarBotonQuitarPac();
   if(!puedeCrear(tipo)){ flash($('regMsg'),'Su perfil puede VER estas notas pero no crearlas ni editarlas (solo lectura).','warn'); }
   $('regTipos').hidden=true; $('regPanel').hidden=false;
@@ -608,26 +610,168 @@ $('regTipoList').addEventListener('click', (e)=>{ const b=e.target.closest('[dat
 $('regVolver').addEventListener('click', regMostrarTipos);
 if($('regMes')) $('regMes').addEventListener('change', ()=>{ regMesSel=$('regMes').value; renderReg(); });
 
-/* resuelve el texto de búsqueda a un paciente */
-function resolverPaciente(txt){
-  txt=(txt||'').trim(); if(!txt) return null;
-  const idx=indicePacientes();
-  const mParen=txt.match(/\(([^)]+)\)\s*$/);   /* "Nombre (documento)" */
-  if(mParen){ const doc=mParen[1].trim(); if(idx.has(doc)) return {doc, nombre:idx.get(doc)}; }
-  if(idx.has(txt)) return {doc:txt, nombre:idx.get(txt)};           /* documento exacto */
-  const low=txt.toLowerCase();
-  for(const [doc,nom] of idx){ if((nom||'').toLowerCase()===low) return {doc, nombre:nom}; }
-  for(const [doc,nom] of idx){ if((nom||'').toLowerCase().includes(low) || doc.includes(txt)) return {doc, nombre:nom}; }
-  return null;
+/* ============================================================
+   BUSCADOR DE PACIENTES · selección explícita (seguridad clínica)
+   ------------------------------------------------------------
+   Antes, al escribir una sola letra se seleccionaba automáticamente el primer
+   paciente coincidente y se habilitaba "+ Nueva nota": riesgo de registrar una
+   evolución en el paciente equivocado. Ahora el flujo es:
+     1) se escribe el nombre o el documento,
+     2) se busca con el botón "Buscar" o con Enter,
+     3) se listan las coincidencias (Paciente · Documento · EPS),
+     4) SOLO al hacer clic en un paciente se cargan sus datos y se habilita
+        "+ Nueva nota".
+   La "X" limpia la búsqueda y quita la selección.
+   ============================================================ */
+function etiquetaPac(p){ return p ? ((p.nombre ? p.nombre : p.doc) + ' (' + p.doc + ')') : ''; }
+
+/* pacientes disponibles para buscar: los de admisión (con su EPS) y los que
+   solo tienen notas previas */
+function pacientesBuscables(){
+  const map=new Map();
+  store.get('admisiones',[]).forEach(a=>{
+    const doc=(a.doc||'').trim(); if(!doc) return;
+    const act=(typeof admEstado==='function') ? (admEstado(a)==='activa') : true;
+    const prev=map.get(doc);
+    if(!prev || (act && !prev.activa)){
+      map.set(doc, { doc:doc, nombre:nombrePaciente(a), eps:a.eps||'', activa:act });
+    }
+  });
+  store.get('notas',[]).forEach(n=>{
+    const doc=(n.doc||'').trim(); if(!doc || map.has(doc)) return;
+    map.set(doc, { doc:doc, nombre:n.pac||'', eps:'', activa:false });
+  });
+  return Array.from(map.values());
 }
-function aplicarBusqueda(){
-  const p=resolverPaciente($('regBuscar').value);
-  regMesSel=null;
-  if(p){ regPac=p; $('regPacNom').value=p.nombre||'—'; $('regPacDoc').value=p.doc; $('regNueva').disabled=!puedeCrear(regTipo); flash($('regMsg'), puedeCrear(regTipo)?'':'Su perfil puede VER estas notas pero no crearlas ni editarlas (solo lectura).', puedeCrear(regTipo)?'':'warn'); }
-  else { regPac=null; $('regPacNom').value=''; $('regPacDoc').value=''; $('regNueva').disabled=true; }
+
+/* crea (una sola vez) el botón Buscar, la X y el panel de coincidencias */
+function regPrepararBuscador(){
+  const inp=$('regBuscar'); if(!inp || inp.dataset.buscador==='1') return;
+  inp.dataset.buscador='1';
+  inp.removeAttribute('list');          /* sin autocompletado nativo que auto-seleccione */
+  inp.setAttribute('autocomplete','off');
+
+  const fila=document.createElement('div');
+  fila.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+  inp.parentNode.insertBefore(fila, inp);
+  inp.style.flex='1 1 220px';
+
+  const bBuscar=document.createElement('button');
+  bBuscar.type='button'; bBuscar.id='regBuscarBtn'; bBuscar.className='btn mini'; bBuscar.textContent='Buscar';
+  bBuscar.style.flex='0 0 auto';
+
+  const bX=document.createElement('button');
+  bX.type='button'; bX.id='regBuscarX'; bX.className='btn ghost mini'; bX.textContent='✕';
+  bX.title='Limpiar búsqueda y quitar la selección';
+  bX.setAttribute('aria-label','Limpiar búsqueda');
+  bX.style.flex='0 0 auto';
+
+  fila.appendChild(inp); fila.appendChild(bBuscar); fila.appendChild(bX);
+
+  const box=document.createElement('div');
+  box.id='regSug'; box.hidden=true; box.className='tablebox';
+  box.style.cssText='margin-top:10px;max-height:260px';
+  fila.insertAdjacentElement('afterend', box);
+
+  bBuscar.addEventListener('click', regBuscarPacientes);
+  bX.addEventListener('click', regLimpiarBusqueda);
+  inp.addEventListener('keydown', (ev)=>{ if(ev.key==='Enter'){ ev.preventDefault(); regBuscarPacientes(); } });
+  inp.addEventListener('input', regAlEscribir);
+}
+function regOcultarSugerencias(){ const box=$('regSug'); if(box){ box.hidden=true; box.innerHTML=''; } }
+/* quita la selección actual (sin tocar el texto que el usuario esté escribiendo) */
+function regDeseleccionar(){
+  regPac=null; regMesSel=null;
+  if($('regPacNom')) $('regPacNom').value='';
+  if($('regPacDoc')) $('regPacDoc').value='';
+  if($('regNueva')) $('regNueva').disabled=true;
   actualizarBotonQuitarPac();
   renderReg();
 }
+/* al escribir NO se selecciona nada: solo se cierra la lista anterior y, si
+   había un paciente elegido y el texto cambió, se quita esa selección */
+function regAlEscribir(){
+  regOcultarSugerencias();
+  if(regPac && $('regBuscar').value.trim()!==etiquetaPac(regPac)) regDeseleccionar();
+}
+function regBuscarPacientes(){
+  const box=$('regSug'); if(!box) return;
+  let txt=$('regBuscar').value.trim();
+  if(regPac && txt===etiquetaPac(regPac)) txt=regPac.doc;   /* permite volver a listar al ya elegido */
+  const q=normalizaTxt(txt);
+  if(!q){ regOcultarSugerencias(); flash($('regMsg'),'Escriba el nombre o el número de documento del paciente.','err'); return; }
+  const res=pacientesBuscables().filter(p=> normalizaTxt(p.nombre).indexOf(q)>=0 || normalizaTxt(p.doc).indexOf(q)>=0);
+  res.sort((a,b)=>{
+    const ax=(a.doc.toLowerCase()===q)?0:1, bx=(b.doc.toLowerCase()===q)?0:1;
+    if(ax!==bx) return ax-bx;                                   /* documento exacto primero */
+    const an=(normalizaTxt(a.nombre).indexOf(q)===0)?0:1, bn=(normalizaTxt(b.nombre).indexOf(q)===0)?0:1;
+    if(an!==bn) return an-bn;                                   /* nombres que empiezan igual */
+    return (a.nombre||'').localeCompare(b.nombre||'');
+  });
+  regPintarSugerencias(res.slice(0,50), res.length);
+  if(!res.length) flash($('regMsg'),'No se encontraron pacientes con ese nombre o documento.','err');
+  else flash($('regMsg'), res.length+(res.length===1?' coincidencia':' coincidencias')+'. Haga clic en el paciente para seleccionarlo.','ok');
+}
+/* lista de coincidencias: Nombre completo · Documento · EPS */
+function regPintarSugerencias(lista, total){
+  const box=$('regSug'); if(!box) return;
+  box.innerHTML='';
+  if(!lista.length){
+    const vac=document.createElement('div');
+    vac.style.cssText='padding:14px;text-align:center;color:#546b83;font-size:13px';
+    vac.textContent='Sin coincidencias. Revise el nombre o el número de documento.';
+    box.appendChild(vac); box.hidden=false; return;
+  }
+  const tabla=document.createElement('table');
+  const thead=document.createElement('thead'); const htr=document.createElement('tr');
+  ['Paciente','Documento','EPS'].forEach(t=>{ const th=document.createElement('th'); th.textContent=t; htr.appendChild(th); });
+  thead.appendChild(htr); tabla.appendChild(thead);
+  const tb=document.createElement('tbody');
+  lista.forEach(p=>{
+    const tr=document.createElement('tr');
+    tr.style.cursor='pointer';
+    tr.tabIndex=0;
+    tr.title='Clic para seleccionar a este paciente';
+    tr.appendChild(td(p.nombre||'—'));
+    tr.appendChild(td(p.doc));
+    tr.appendChild(td(p.eps||'—'));
+    tr.addEventListener('click', ()=> regElegirPaciente(p));
+    tr.addEventListener('keydown', (ev)=>{ if(ev.key==='Enter' || ev.key===' '){ ev.preventDefault(); regElegirPaciente(p); } });
+    tb.appendChild(tr);
+  });
+  tabla.appendChild(tb); box.appendChild(tabla);
+  if(total>lista.length){
+    const mas=document.createElement('div');
+    mas.style.cssText='padding:8px 12px;color:#546b83;font-size:12px';
+    mas.textContent='Mostrando las primeras '+lista.length+' de '+total+' coincidencias. Escriba más datos para afinar la búsqueda.';
+    box.appendChild(mas);
+  }
+  box.hidden=false;
+}
+/* selección EXPLÍCITA del paciente (solo desde la lista) */
+function regElegirPaciente(p){
+  if(!p) return;
+  regPac={ doc:p.doc, nombre:p.nombre };
+  regMesSel=null;
+  if($('regBuscar')) $('regBuscar').value=etiquetaPac(regPac);
+  if($('regPacNom')) $('regPacNom').value=p.nombre||'—';
+  if($('regPacDoc')) $('regPacDoc').value=p.doc;
+  if($('regNueva')) $('regNueva').disabled=!puedeCrear(regTipo);
+  regOcultarSugerencias();
+  actualizarBotonQuitarPac();
+  renderReg();
+  if(!puedeCrear(regTipo)) flash($('regMsg'),'Su perfil puede VER estas notas pero no crearlas ni editarlas (solo lectura).','warn');
+  else flash($('regMsg'),'Paciente seleccionado: '+(p.nombre||p.doc)+'.','ok');
+}
+/* X: limpia el texto, la lista y la selección */
+function regLimpiarBusqueda(){
+  if($('regBuscar')) $('regBuscar').value='';
+  regOcultarSugerencias();
+  regDeseleccionar();
+  flash($('regMsg'),'Búsqueda limpia. Escriba el nombre o el documento y presione Buscar.','');
+  setTimeout(()=>{ if($('regBuscar')) $('regBuscar').focus(); },50);
+}
+
 /* el botón "Quitar paciente" solo se ve con un paciente seleccionado y permiso de eliminar */
 function actualizarBotonQuitarPac(){
   const b=$('regQuitarPac'); if(!b) return;
@@ -645,11 +789,10 @@ function quitarPacienteActual(){
   store.set('notas', store.get('notas',[]).filter(x=>(x.doc||'').trim()!==doc));
   regPac=null; $('regBuscar').value=''; $('regPacNom').value=''; $('regPacDoc').value='';
   $('regNueva').disabled=true; actualizarBotonQuitarPac();
+  regOcultarSugerencias();
   refreshPacList(); renderReg(); renderAdm();
   flash($('regMsg'),'Paciente eliminado ('+(nAdm+nNot)+' registro(s)).','ok');
 }
-$('regBuscar').addEventListener('change', aplicarBusqueda);
-$('regBuscar').addEventListener('input', ()=>{ /* autocompleta al elegir del listado */ if(resolverPaciente($('regBuscar').value)) aplicarBusqueda(); });
 if($('regQuitarPac')) $('regQuitarPac').addEventListener('click', quitarPacienteActual);
 
 /* ---- filtro por mes de la lista "Notas anteriores" (aplica a TODOS los tipos) ---- */
@@ -2100,6 +2243,7 @@ function init(){
   try{ admPintarDepartamentos('Magdalena','Fundación'); }catch(e){}   /* Colombia · Magdalena · Fundación */
   repararPerms();
   inicializarCatalogos();
+  try{ regPrepararBuscador(); }catch(e){}   /* botón Buscar + lista de coincidencias */
   const u = sesionUser();
   if(u){ entrar(u); } else { mostrarGate(); }
 }
