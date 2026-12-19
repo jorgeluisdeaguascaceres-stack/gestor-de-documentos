@@ -258,80 +258,313 @@ document.querySelectorAll('[data-view]').forEach(el=>{
    ============================================================ */
 function nombrePaciente(a){ return [a.n1,a.n2,a.a1,a.a2].filter(Boolean).join(' '); }
 
+/* ---------- Geografía de Colombia · departamentos y municipios ----------
+   Alimenta el bloque "Ubicación geográfica" de la admisión. El <select> de
+   municipios depende del departamento elegido. Valores por defecto:
+   Colombia → Magdalena → Fundación. Formato: "Departamento":"Mun1|Mun2|..." */
+const GEO_CO = {
+"Amazonas":"Leticia|Puerto Nariño",
+"Antioquia":"Abejorral|Abriaquí|Alejandría|Amagá|Amalfi|Andes|Angelópolis|Angostura|Anorí|Anzá|Apartadó|Arboletes|Argelia|Armenia|Barbosa|Bello|Belmira|Betania|Betulia|Briceño|Buriticá|Cáceres|Caicedo|Caldas|Campamento|Cañasgordas|Caracolí|Caramanta|Carepa|Carolina del Príncipe|Caucasia|Chigorodó|Cisneros|Ciudad Bolívar|Cocorná|Concepción|Concordia|Copacabana|Dabeiba|Donmatías|Ebéjico|El Bagre|El Carmen de Viboral|El Peñol|El Retiro|El Santuario|Entrerríos|Envigado|Fredonia|Frontino|Giraldo|Girardota|Gómez Plata|Granada|Guadalupe|Guarne|Guatapé|Heliconia|Hispania|Itagüí|Ituango|Jardín|Jericó|La Ceja|La Estrella|La Pintada|La Unión|Liborina|Maceo|Marinilla|Medellín|Montebello|Murindó|Mutatá|Nariño|Nechí|Necoclí|Olaya|Peque|Pueblorrico|Puerto Berrío|Puerto Nare|Puerto Triunfo|Remedios|Rionegro|Sabanalarga|Sabaneta|Salgar|San Andrés de Cuerquia|San Carlos|San Francisco|San Jerónimo|San José de la Montaña|San Juan de Urabá|San Luis|San Pedro de Urabá|San Pedro de los Milagros|San Rafael|San Roque|San Vicente|Santa Bárbara|Santa Fe de Antioquia|Santa Rosa de Osos|Santo Domingo|Segovia|Sonsón|Sopetrán|Támesis|Tarazá|Tarso|Titiribí|Toledo|Turbo|Uramita|Urrao|Valdivia|Valparaíso|Vegachí|Venecia|Vigía del Fuerte|Yalí|Yarumal|Yolombó|Yondó|Zaragoza",
+"Arauca":"Arauca|Arauquita|Cravo Norte|Fortul|Puerto Rondón|Saravena|Tame",
+"Atlántico":"Baranoa|Barranquilla|Campo de la Cruz|Candelaria|Galapa|Juan de Acosta|Luruaco|Malambo|Manatí|Palmar de Varela|Piojó|Polonuevo|Ponedera|Puerto Colombia|Repelón|Sabanagrande|Sabanalarga|Santa Lucía|Santo Tomás|Soledad|Suán|Tubará|Usiacurí",
+"Bogotá D.C.":"Bogotá D.C.",
+"Bolívar":"Achí|Altos del Rosario|Arenal|Arjona|Arroyohondo|Barranco de Loba|Brazuelo de Papayal|Calamar|Cantagallo|Cartagena de Indias|Cicuco|Clemencia|Córdoba|El Carmen de Bolívar|El Guamo|El Peñón|Hatillo de Loba|Magangué|Mahates|Margarita|María la Baja|Mompós|Montecristo|Morales|Norosí|Pinillos|Regidor|Río Viejo|San Cristóbal|San Estanislao|San Fernando|San Jacinto del Cauca|San Jacinto|San Juan Nepomuceno|San Martín de Loba|San Pablo|Santa Catalina|Santa Rosa|Santa Rosa del Sur|Simití|Soplaviento|Talaigua Nuevo|Tiquisio|Turbaco|Turbaná|Villanueva|Zambrano",
+"Boyacá":"Almeida|Aquitania|Arcabuco|Belén|Berbeo|Betéitiva|Boavita|Boyacá|Briceño|Buenavista|Busbanzá|Caldas|Campohermoso|Cerinza|Chinavita|Chiquinquirá|Chíquiza|Chiscas|Chita|Chitaraque|Chivatá|Chivor|Ciénega|Cómbita|Coper|Corrales|Covarachía|Cubará|Cucaita|Cuítiva|Duitama|El Cocuy|El Espino|Firavitoba|Floresta|Gachantivá|Gámeza|Garagoa|Guacamayas|Guateque|Guayatá|Güicán|Iza|Jenesano|Jericó|La Capilla|La Uvita|La Victoria|Labranzagrande|Macanal|Maripí|Miraflores|Mongua|Monguí|Moniquirá|Motavita|Muzo|Nobsa|Nuevo Colón|Oicatá|Otanche|Pachavita|Páez|Paipa|Pajarito|Panqueba|Pauna|Paya|Paz del Río|Pesca|Pisba|Puerto Boyacá|Quípama|Ramiriquí|Ráquira|Rondón|Saboyá|Sáchica|Samacá|San Eduardo|San José de Pare|San Luis de Gaceno|San Mateo|San Miguel de Sema|San Pablo de Borbur|Santa María|Santa Rosa de Viterbo|Santa Sofía|Santana|Sativanorte|Sativasur|Siachoque|Soatá|Socha|Socotá|Sogamoso|Somondoco|Sora|Soracá|Sotaquirá|Susacón|Sutamarchán|Sutatenza|Tasco|Tenza|Tibaná|Tibasosa|Tinjacá|Tipacoque|Toca|Togüí|Tópaga|Tota|Tunja|Tununguá|Turmequé|Tuta|Tutazá|Úmbita|Ventaquemada|Villa de Leyva|Viracachá|Zetaquira",
+"Caldas":"Aguadas|Anserma|Aranzazu|Belalcázar|Chinchiná|Filadelfia|La Dorada|La Merced|Manizales|Manzanares|Marmato|Marquetalia|Marulanda|Neira|Norcasia|Pácora|Palestina|Pensilvania|Riosucio|Risaralda|Salamina|Samaná|San José|Supía|Victoria|Villamaría|Viterbo",
+"Caquetá":"Albania|Belén de los Andaquíes|Cartagena del Chairá|Curillo|El Doncello|El Paujil|Florencia|La Montañita|Milán|Morelia|Puerto Rico|San José del Fragua|San Vicente del Caguán|Solano|Solita|Valparaíso",
+"Casanare":"Aguazul|Chámeza|Hato Corozal|La Salina|Maní|Monterrey|Nunchía|Orocué|Paz de Ariporo|Pore|Recetor|Sabanalarga|Sácama|San Luis de Palenque|Támara|Tauramena|Trinidad|Villanueva|Yopal",
+"Cauca":"Almaguer|Argelia|Balboa|Bolívar|Buenos Aires|Cajibío|Caldono|Caloto|Corinto|El Tambo|Florencia|Guachené|Guapí|Inzá|Jambaló|La Sierra|La Vega|López de Micay|Mercaderes|Miranda|Morales|Padilla|Páez|Patía|Piamonte|Piendamó|Popayán|Puerto Tejada|Puracé|Rosas|San Sebastián|Santa Rosa|Santander de Quilichao|Silvia|Sotará|Suárez|Sucre|Timbío|Timbiquí|Toribío|Totoró|Villa Rica",
+"Cesar":"Aguachica|Agustín Codazzi|Astrea|Becerril|Bosconia|Chimichagua|Chiriguaná|Curumaní|El Copey|El Paso|Gamarra|González|La Gloria|La Jagua de Ibirico|La Paz|Manaure Balcón del Cesar|Pailitas|Pelaya|Pueblo Bello|Río de Oro|San Alberto|San Diego|San Martín|Tamalameque|Valledupar",
+"Chocó":"Acandí|Alto Baudó|Bagadó|Bahía Solano|Bajo Baudó|Bojayá|Cantón de San Pablo|Cértegui|Condoto|El Atrato|El Carmen de Atrato|El Carmen del Darién|Istmina|Juradó|Litoral de San Juan|Lloró|Medio Atrato|Medio Baudó|Medio San Juan|Nóvita|Nuquí|Quibdó|Río Iró|Río Quito|Riosucio|San José del Palmar|Sipí|Tadó|Unión Panamericana|Unguía",
+"Cundinamarca":"Agua de Dios|Albán|Anapoima|Anolaima|Apulo|Arbeláez|Beltrán|Bituima|Bojacá|Cabrera|Cachipay|Cajicá|Caparrapí|Cáqueza|Carmen de Carupa|Chaguaní|Chía|Chipaque|Choachí|Chocontá|Cogua|Cota|Cucunubá|El Colegio|El Peñón|El Rosal|Facatativá|Fómeque|Fosca|Funza|Fúquene|Fusagasugá|Gachalá|Gachancipá|Gachetá|Gama|Girardot|Granada|Guachetá|Guaduas|Guasca|Guataquí|Guatavita|Guayabal de Síquima|Guayabetal|Gutiérrez|Jerusalén|Junín|La Calera|La Mesa|La Palma|La Peña|La Vega|Lenguazaque|Machetá|Madrid|Manta|Medina|Mosquera|Nariño|Nemocón|Nilo|Nimaima|Nocaima|Pacho|Paime|Pandi|Paratebueno|Pasca|Puerto Salgar|Pulí|Quebradanegra|Quetame|Quipile|Ricaurte|San Antonio del Tequendama|San Bernardo|San Cayetano|San Francisco|San Juan de Rioseco|Sasaima|Sesquilé|Sibaté|Silvania|Simijaca|Soacha|Sopó|Subachoque|Suesca|Supatá|Susa|Sutatausa|Tabio|Tausa|Tena|Tenjo|Tibacuy|Tibirita|Tocaima|Tocancipá|Topaipí|Ubalá|Ubaque|Ubaté|Une|Útica|Venecia|Vergara|Vianí|Villagómez|Villapinzón|Villeta|Viotá|Yacopí|Zipacón|Zipaquirá",
+"Córdoba":"Ayapel|Buenavista|Canalete|Cereté|Chimá|Chinú|Ciénaga de Oro|Cotorra|La Apartada|Lorica|Los Córdobas|Momil|Montelíbano|Montería|Moñitos|Planeta Rica|Pueblo Nuevo|Puerto Escondido|Puerto Libertador|Purísima|Sahagún|San Andrés de Sotavento|San Antero|San Bernardo del Viento|San Carlos|San José de Uré|San Pelayo|Tierralta|Tuchín|Valencia",
+"Guainía":"Inírida",
+"Guaviare":"Calamar|El Retorno|Miraflores|San José del Guaviare",
+"Huila":"Acevedo|Agrado|Aipe|Algeciras|Altamira|Baraya|Campoalegre|Colombia|El Pital|Elías|Garzón|Gigante|Guadalupe|Hobo|Íquira|Isnos|La Argentina|La Plata|Nátaga|Neiva|Oporapa|Paicol|Palermo|Palestina|Pitalito|Rivera|Saladoblanco|San Agustín|Santa María|Suaza|Tarqui|Tello|Teruel|Tesalia|Timaná|Villavieja|Yaguará",
+"La Guajira":"Albania|Barrancas|Dibulla|Distracción|El Molino|Fonseca|Hatonuevo|La Jagua del Pilar|Maicao|Manaure|Riohacha|San Juan del Cesar|Uribia|Urumita|Villanueva",
+"Magdalena":"Algarrobo|Aracataca|Ariguaní|Cerro de San Antonio|Chibolo|Ciénaga|Concordia|El Banco|El Piñón|El Retén|Fundación|Guamal|Nueva Granada|Pedraza|Pijiño del Carmen|Pivijay|Plato|Pueblo Viejo|Remolino|Sabanas de San Ángel|Salamina|San Sebastián de Buenavista|San Zenón|Santa Ana|Santa Bárbara de Pinto|Santa Marta|Sitionuevo|Tenerife|Zapayán|Zona Bananera",
+"Meta":"Acacías|Barranca de Upía|Cabuyaro|Castilla la Nueva|Cubarral|Cumaral|El Calvario|El Castillo|El Dorado|Fuente de Oro|Granada|Guamal|La Macarena|La Uribe|Lejanías|Mapiripán|Mesetas|Puerto Concordia|Puerto Gaitán|Puerto Lleras|Puerto López|Puerto Rico|Restrepo|San Carlos de Guaroa|San Juan de Arama|San Juanito|San Martín|Villavicencio|Vista Hermosa",
+"Nariño":"Aldana|Ancuyá|Arboleda|Barbacoas|Belén|Buesaco|Chachagüí|Colón|Consacá|Contadero|Córdoba|Cuaspud|Cumbal|Cumbitara|El Charco|El Peñol|El Rosario|El Tablón|El Tambo|Francisco Pizarro|Funes|Guachucal|Guaitarilla|Gualmatán|Iles|Imués|Ipiales|La Cruz|La Florida|La Llanada|La Tola|La Unión|Leiva|Linares|Los Andes|Magüí Payán|Mallama|Mosquera|Nariño|Olaya Herrera|Ospina|Pasto|Policarpa|Potosí|Providencia|Puerres|Pupiales|Ricaurte|Roberto Payán|Samaniego|San Bernardo|San José de Albán|San Lorenzo|San Pablo|San Pedro de Cartago|Sandoná|Santa Bárbara|Santacruz|Sapuyes|Taminango|Tangua|Tumaco|Túquerres|Yacuanquer",
+"Norte de Santander":"Ábrego|Arboledas|Bochalema|Bucarasica|Cáchira|Cácota|Chinácota|Chitagá|Convención|Cúcuta|Cucutilla|Duranía|El Carmen|El Tarra|El Zulia|Gramalote|Hacarí|Herrán|La Esperanza|La Playa de Belén|Labateca|Los Patios|Lourdes|Mutiscua|Ocaña|Pamplona|Pamplonita|Puerto Santander|Ragonvalia|Salazar de Las Palmas|San Calixto|San Cayetano|Santiago|Santo Domingo de Silos|Sardinata|Teorama|Tibú|Toledo|Villa Caro|Villa del Rosario",
+"Putumayo":"Colón|Mocoa|Orito|Puerto Asís|Puerto Caicedo|Puerto Guzmán|Puerto Leguízamo|San Francisco|San Miguel|Santiago|Sibundoy|Valle del Guamuez|Villagarzón",
+"Quindío":"Armenia|Buenavista|Calarcá|Circasia|Córdoba|Filandia|Génova|La Tebaida|Montenegro|Pijao|Quimbaya|Salento",
+"Risaralda":"Apía|Balboa|Belén de Umbría|Dosquebradas|Guática|La Celia|La Virginia|Marsella|Mistrató|Pereira|Pueblo Rico|Quinchía|Santa Rosa de Cabal|Santuario",
+"San Andrés y Providencia":"Providencia y Santa Catalina Islas|San Andrés",
+"Santander":"Aguada|Albania|Aratoca|Barbosa|Barichara|Barrancabermeja|Betulia|Bolívar|Bucaramanga|Cabrera|California|Capitanejo|Carcasí|Cepitá|Cerrito|Charalá|Charta|Chima|Chipatá|Cimitarra|Concepción|Confines|Contratación|Coromoro|Curití|El Carmen de Chucurí|El Guacamayo|El Peñón|El Playón|El Socorro|Encino|Enciso|Florián|Floridablanca|Galán|Gámbita|Girón|Guaca|Guadalupe|Guapotá|Guavatá|Güepsa|Hato|Jesús María|Jordán|La Belleza|La Paz|Landázuri|Lebrija|Los Santos|Macaravita|Málaga|Matanza|Mogotes|Molagavita|Ocamonte|Oiba|Onzaga|Palmar|Palmas del Socorro|Páramo|Piedecuesta|Pinchote|Puente Nacional|Puerto Parra|Puerto Wilches|Rionegro|Sabana de Torres|San Andrés|San Benito|San Gil|San Joaquín|San José de Miranda|San Miguel|San Vicente de Chucurí|Santa Bárbara|Santa Helena del Opón|Simacota|Suaita|Sucre|Suratá|Tona|Valle de San José|Vélez|Vetas|Villanueva|Zapatoca",
+"Sucre":"Buenavista|Caimito|Chalán|Colosó|Corozal|Coveñas|El Roble|Galeras|Guaranda|La Unión|Los Palmitos|Majagual|Morroa|Ovejas|Sampués|San Antonio de Palmito|San Benito Abad|San Juan de Betulia|San Marcos|San Onofre|San Pedro|Sincé|Sincelejo|Sucre|Tolú|Tolú Viejo",
+"Tolima":"Alpujarra|Alvarado|Ambalema|Anzoátegui|Armero|Ataco|Cajamarca|Carmen de Apicalá|Casabianca|Chaparral|Coello|Coyaima|Cunday|Dolores|El Espinal|Falán|Flandes|Fresno|Guamo|Herveo|Honda|Ibagué|Icononzo|Lérida|Líbano|Mariquita|Melgar|Murillo|Natagaima|Ortega|Palocabildo|Piedras|Planadas|Prado|Purificación|Rioblanco|Roncesvalles|Rovira|Saldaña|San Antonio|San Luis|Santa Isabel|Suárez|Valle de San Juan|Venadillo|Villahermosa|Villarrica",
+"Valle del Cauca":"Alcalá|Andalucía|Ansermanuevo|Argelia|Bolívar|Buenaventura|Buga|Bugalagrande|Caicedonia|Cali|Calima|Candelaria|Cartago|Dagua|El Águila|El Cairo|El Cerrito|El Dovio|Florida|Ginebra|Guacarí|Jamundí|La Cumbre|La Unión|La Victoria|Obando|Palmira|Pradera|Restrepo|Riofrío|Roldanillo|San Pedro|Sevilla|Toro|Trujillo|Tuluá|Ulloa|Versalles|Vijes|Yotoco|Yumbo|Zarzal",
+"Vaupés":"Carurú|Mitú|Taraira",
+"Vichada":"Cumaribo|La Primavera|Puerto Carreño|Santa Rosalía"
+};
+const DEPARTAMENTOS_CO = Object.keys(GEO_CO);
+function municipiosDe(depto){ return String(GEO_CO[depto]||'').split('|').filter(Boolean); }
+function llenarSelect(el, valores, valorSel){
+  if(!el) return;
+  el.innerHTML='';
+  valores.forEach(function(v){ const o=document.createElement('option'); o.value=v; o.textContent=v; el.appendChild(o); });
+  if(valorSel && valores.indexOf(valorSel)>=0) el.value=valorSel;
+}
+function admPintarMunicipios(sel){
+  const dep=$('admDepto') ? $('admDepto').value : 'Magdalena';
+  const lista=municipiosDe(dep);
+  llenarSelect($('admMunicipio'), lista, sel || lista[0] || '');
+}
+function admPintarDepartamentos(dep, mun){
+  const dpto=(dep && GEO_CO[dep]) ? dep : 'Magdalena';
+  llenarSelect($('admDepto'), DEPARTAMENTOS_CO, dpto);
+  admPintarMunicipios(mun || (dpto==='Magdalena' ? 'Fundación' : ''));
+}
+
+/* ---------- estado de la atención ----------
+   Toda admisión nueva nace "activa". Al cerrar / dar de alta pasa a "cerrada"
+   y deja de contar como atención vigente, pero NO se borra: el registro y sus
+   notas se conservan. Las admisiones creadas antes de este cambio no tienen el
+   campo, por eso se consideran activas. */
+function admEstado(a){ return (a && a.estado==='cerrada') ? 'cerrada' : 'activa'; }
+function atencionesActivas(){ return store.get('admisiones',[]).filter(a=> admEstado(a)==='activa'); }
+function atencionActivaDeDoc(doc, exceptoId){
+  doc=(doc||'').trim(); if(!doc) return null;
+  return store.get('admisiones',[]).find(a=> (a.doc||'').trim()===doc && admEstado(a)==='activa' && a.id!==exceptoId) || null;
+}
+const MSG_ADM_DUP = 'Este paciente ya cuenta con una atención domiciliaria activa. Puedes evolucionarlo o editar sus datos desde "Atenciones activas".';
+function normalizaTxt(s){
+  return String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+}
+function ubicacionAdm(a){
+  const ub=[a.municipio,a.departamento].filter(Boolean).join(', ');
+  if(ub) return ub + (a.barrio ? (' - '+a.barrio) : '');
+  return a.barrio || '';
+}
+function fechaAdmInput(val){
+  if(!val) return '';
+  if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(val)) return val;   /* formato del input */
+  return isoToLocalInput(val);                                   /* ISO antiguo/UTC */
+}
+/* aviso visible debajo del documento cuando ya existe una atención activa */
+function mostrarAvisoDuplicado(a){
+  const w=$('admDupWarn'), inp=$('admDoc');
+  if(!w) return;
+  if(!a){ w.hidden=true; w.textContent=''; if(inp) inp.classList.remove('bad'); return; }
+  w.hidden=false;
+  w.textContent='⚠ '+MSG_ADM_DUP+' (Atención activa desde '+fmtFecha(a.fecha)+')';
+  if(inp) inp.classList.add('bad');
+}
+function verificarDuplicado(){
+  const a=atencionActivaDeDoc($('admDoc') ? $('admDoc').value : '', editAdmId);
+  mostrarAvisoDuplicado(a);
+  return a;
+}
+
+/* ---------- tabla de "Atenciones activas" (modal) ---------- */
 function renderAdm(){
-  const lista = store.get('admisiones', []);
-  const tb = $('admTb'); tb.innerHTML='';
-  $('admCount').textContent = lista.length + (lista.length===1?' registro':' registros');
-  if(!lista.length){ const tr=document.createElement('tr'); const c=td('Sin admisiones registradas aún.'); c.colSpan=7; c.className='vacio'; tr.appendChild(c); tb.appendChild(tr); return; }
-  lista.slice().reverse().forEach(a=>{
+  const tb=$('atnTb'); if(!tb) return;
+  const q=normalizaTxt($('atnBuscar') ? $('atnBuscar').value : '');
+  const todas=atencionesActivas();
+  const lista=todas
+    .filter(a=> !q || normalizaTxt(nombrePaciente(a)).indexOf(q)>=0 || normalizaTxt(a.doc||'').indexOf(q)>=0)
+    .sort((a,b)=> String(b.fecha||'').localeCompare(String(a.fecha||'')));
+  if($('atnCount')){
+    $('atnCount').textContent = q
+      ? (lista.length+' de '+todas.length+' atención(es) activa(s)')
+      : (lista.length + (lista.length===1 ? ' atención activa' : ' atenciones activas'));
+  }
+  tb.innerHTML='';
+  if(!lista.length){
+    const tr=document.createElement('tr');
+    const c=td(q ? 'No hay atenciones activas que coincidan con la búsqueda.' : 'No hay atenciones activas en este momento.');
+    c.colSpan=6; c.className='vacio'; tr.appendChild(c); tb.appendChild(tr); return;
+  }
+  lista.forEach(a=>{
     const tr=document.createElement('tr');
     tr.appendChild(td(fmtFecha(a.fecha)));
-    tr.appendChild(td(nombrePaciente(a)));
-    tr.appendChild(td((a.tipoDoc||'')+' '+(a.doc||'')));
-    tr.appendChild(td(a.ingreso));
-    tr.appendChild(td(a.eps));
-    tr.appendChild(td(a.medico));
+    const celPac=document.createElement('td');
+    celPac.textContent=nombrePaciente(a);
+    const sub=document.createElement('span'); sub.className='hint'; sub.style.display='block'; sub.style.margin='0';
+    sub.textContent=(a.tipoDoc||'')+' '+(a.doc||'');
+    celPac.appendChild(sub);
+    tr.appendChild(celPac);
+    tr.appendChild(td(ubicacionAdm(a)));
+    const ac=document.createElement('td');
+    if(a.acompanante || a.telAcomp){
+      ac.textContent=(a.acompanante||'—') + (a.parentesco ? (' ('+a.parentesco+')') : '');
+      if(a.telAcomp){
+        const sp=document.createElement('span'); sp.className='hint'; sp.style.display='block'; sp.style.margin='0';
+        sp.textContent='Tel. '+a.telAcomp; ac.appendChild(sp);
+      }
+    } else { ac.textContent='—'; }
+    tr.appendChild(ac);
+    tr.appendChild(td(a.dx));
     const acc=document.createElement('td'); acc.className='right';
+    const accbox=document.createElement('div');
+    accbox.style.cssText='display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end';
     if(can('editar')){
-      const be=document.createElement('button'); be.className='btn ghost mini'; be.textContent='Editar'; be.style.marginRight='6px';
-      be.addEventListener('click', ()=> cargarAdm(a.id));
-      acc.appendChild(be);
+      const be=document.createElement('button'); be.type='button'; be.className='btn ghost mini'; be.textContent='Editar';
+      be.addEventListener('click', ()=>{ cerrarAtenciones(); cargarAdm(a.id); });
+      accbox.appendChild(be);
     }
-    const bd=document.createElement('button'); bd.className='btn del mini'; bd.textContent='Eliminar';
-    bd.addEventListener('click', ()=>{ if(confirm('¿Eliminar esta admisión?')){ const l=store.get('admisiones',[]).filter(x=>x.id!==a.id); store.set('admisiones',l); if(editAdmId===a.id) cancelarEdicionAdm(); renderAdm(); refreshPacList(); } });
-    acc.appendChild(bd); tr.appendChild(acc);
+    const ba=document.createElement('button'); ba.type='button'; ba.className='btn ghost mini'; ba.textContent='Cerrar / Dar de alta';
+    ba.addEventListener('click', ()=> darAltaAdm(a));
+    accbox.appendChild(ba);
+    const bd=document.createElement('button'); bd.type='button'; bd.className='btn del mini'; bd.textContent='Eliminar';
+    bd.addEventListener('click', ()=> eliminarAdm(a));
+    accbox.appendChild(bd);
+    acc.appendChild(accbox);
+    tr.appendChild(acc);
     tb.appendChild(tr);
   });
 }
+function abrirAtenciones(){
+  if($('atnBuscar')) $('atnBuscar').value='';
+  renderAdm();
+  if($('ovAtn')) $('ovAtn').hidden=false;
+  setTimeout(()=>{ if($('atnBuscar')) $('atnBuscar').focus(); },60);
+}
+function cerrarAtenciones(){ if($('ovAtn')) $('ovAtn').hidden=true; }
+function eliminarAdm(a){
+  if(!confirm('¿Eliminar la admisión de '+nombrePaciente(a)+'?\n\nSe borra el registro de la admisión. Sus notas clínicas y evoluciones NO se borran.')) return;
+  store.set('admisiones', store.get('admisiones',[]).filter(x=>x.id!==a.id));
+  if(editAdmId===a.id) cancelarEdicionAdm();
+  renderAdm(); refreshPacList();
+  flash($('admMsg'),'Admisión eliminada. Las notas del paciente se conservan.','ok');
+}
+function darAltaAdm(a){
+  if(!confirm('¿Cerrar (dar de alta) la atención domiciliaria de '+nombrePaciente(a)+'?\n\nLa atención deja de figurar como activa, pero el registro y sus notas se conservan en el historial.')) return;
+  const l=store.get('admisiones',[]); const r=l.find(x=>x.id===a.id);
+  if(!r){ renderAdm(); return; }
+  r.estado='cerrada';
+  r.fechaCierre=new Date().toISOString();
+  r.cerradoPor=(CURRENT && CURRENT.usuario)||'';
+  store.set('admisiones',l);
+  if(editAdmId===a.id) cancelarEdicionAdm();
+  renderAdm(); refreshPacList();
+  flash($('admMsg'),'Atención cerrada. El paciente quedó dado de alta.','ok');
+}
 
+/* ---------- formulario de admisión ---------- */
 let editAdmId = null;
+
+/* lee todos los campos del formulario de admisión */
+function datosAdmForm(){
+  const v=id=> ($(id) ? $(id).value : '');
+  return {
+    tipoDoc: v('admTipoDoc'),
+    doc: v('admDoc').trim(),
+    n1: v('admN1').trim(), n2: v('admN2').trim(),
+    a1: v('admA1').trim(), a2: v('admA2').trim(),
+    nac: v('admNac'), sexo: v('admSexo'),
+    tel: v('admTel').trim(),
+    eps: v('admEps').trim(), regimen: v('admReg'),
+    ingreso: 'Atención domiciliaria',
+    dx: v('admDx').trim(),
+    pais: v('admPais') || 'Colombia',
+    departamento: v('admDepto'),
+    municipio: v('admMunicipio'),
+    barrio: v('admBarrio').trim(),
+    dir: v('admDir').trim(),
+    acompanante: v('admAcompNombre').trim(),
+    parentesco: v('admAcompParentesco'),
+    telAcomp: v('admAcompTel').trim(),
+    obs: v('admObs').trim()
+  };
+}
+
 $('formAdm').addEventListener('submit', (e)=>{
   e.preventDefault();
-  const doc=$('admDoc').value.trim(), n1=$('admN1').value.trim(), a1=$('admA1').value.trim();
-  [['admDoc',doc],['admN1',n1],['admA1',a1]].forEach(([id,v])=> $(id).classList.toggle('bad', !v));
-  if(!doc||!n1||!a1){ flash($('admMsg'),'Completa documento, primer nombre y primer apellido.','err'); return; }
+  const f=datosAdmForm();
+  [['admDoc',f.doc],['admN1',f.n1],['admA1',f.a1]].forEach(([id,v])=>{ if($(id)) $(id).classList.toggle('bad', !v); });
+  if(!f.doc||!f.n1||!f.a1){ flash($('admMsg'),'Completa documento, primer nombre y primer apellido.','err'); return; }
+
+  /* --- anti-duplicados: un paciente solo puede tener UNA atención activa --- */
+  const dup=atencionActivaDeDoc(f.doc, editAdmId);
+  if(dup){
+    mostrarAvisoDuplicado(dup);
+    flash($('admMsg'), MSG_ADM_DUP, 'err');
+    alert(MSG_ADM_DUP);
+    return;
+  }
+  mostrarAvisoDuplicado(null);
+
   if(editAdmId){
     if(!can('editar')){ flash($('admMsg'),'No tienes permiso para editar admisiones.','err'); return; }
     const l=store.get('admisiones',[]); const r=l.find(x=>x.id===editAdmId);
     if(!r){ cancelarEdicionAdm(); flash($('admMsg'),'La admisión ya no existe.','err'); renderAdm(); return; }
-    Object.assign(r, { tipoDoc:$('admTipoDoc').value, doc, n1, n2:$('admN2').value.trim(), a1, a2:$('admA2').value.trim(),
-      nac:$('admNac').value, sexo:$('admSexo').value, tel:$('admTel').value.trim(), dir:$('admDir').value.trim(),
-      eps:$('admEps').value.trim(), regimen:$('admReg').value, ingreso:$('admIng').value,
-      fecha:$('admFecha').value || r.fecha, dx:$('admDx').value.trim(), medico:$('admMed').value.trim(),
-      obs:$('admObs').value.trim(), editadoPor:(CURRENT&&CURRENT.usuario)||'', editadoEl:new Date().toISOString() });
+    Object.assign(r, f);
+    if($('admFecha') && $('admFecha').value) r.fecha=$('admFecha').value;
+    r.estado = r.estado || 'activa';
+    r.editadoPor=(CURRENT&&CURRENT.usuario)||''; r.editadoEl=new Date().toISOString();
     store.set('admisiones',l);
     flash($('admMsg'),'Admisión actualizada correctamente.','ok');
     cancelarEdicionAdm(); renderAdm(); refreshPacList(); return;
   }
-  const reg={ id:uid(), tipoDoc:$('admTipoDoc').value, doc, n1, n2:$('admN2').value.trim(), a1, a2:$('admA2').value.trim(),
-    nac:$('admNac').value, sexo:$('admSexo').value, tel:$('admTel').value.trim(), dir:$('admDir').value.trim(),
-    eps:$('admEps').value.trim(), regimen:$('admReg').value, ingreso:$('admIng').value,
-    fecha:$('admFecha').value || new Date().toISOString(), dx:$('admDx').value.trim(), medico:$('admMed').value.trim(),
-    obs:$('admObs').value.trim() };
+
+  const reg=Object.assign({
+    id:uid(),
+    fecha:(($('admFecha')&&$('admFecha').value)||new Date().toISOString()),
+    estado:'activa',
+    creadoPor:(CURRENT&&CURRENT.usuario)||'',
+    creadoEl:new Date().toISOString()
+  }, f);
   const l=store.get('admisiones',[]); l.push(reg); store.set('admisiones',l);
   flash($('admMsg'),'Admisión guardada correctamente.','ok');
   limpiarAdm(true); renderAdm(); refreshPacList();
 });
+
 function cargarAdm(id){
   const a=store.get('admisiones',[]).find(x=>x.id===id); if(!a) return;
-  $('admTipoDoc').value=a.tipoDoc||'CC'; $('admDoc').value=a.doc||''; $('admN1').value=a.n1||''; $('admN2').value=a.n2||'';
-  $('admA1').value=a.a1||''; $('admA2').value=a.a2||''; $('admNac').value=a.nac||''; $('admSexo').value=a.sexo||'';
-  $('admTel').value=a.tel||''; $('admDir').value=a.dir||''; $('admEps').value=a.eps||''; $('admReg').value=a.regimen||'Contributivo';
-  $('admIng').value=a.ingreso||'Urgencias'; $('admFecha').value=(a.fecha||'').slice(0,16); $('admDx').value=a.dx||'';
-  $('admMed').value=a.medico||''; $('admObs').value=a.obs||'';
+  const set=(elId,val)=>{ if($(elId)) $(elId).value=val; };
+  const setSel=(elId,val)=>{ const el=$(elId); if(el && val!=null && val!=='') el.value=val; };
+  setSel('admTipoDoc', a.tipoDoc||'CC');
+  set('admDoc', a.doc||''); set('admN1', a.n1||''); set('admN2', a.n2||'');
+  set('admA1', a.a1||''); set('admA2', a.a2||''); set('admNac', a.nac||'');
+  setSel('admSexo', a.sexo||'');
+  set('admTel', a.tel||''); set('admEps', a.eps||''); setSel('admReg', a.regimen||'Contributivo');
+  setSel('admIng', 'Atención domiciliaria');
+  set('admFecha', fechaAdmInput(a.fecha)); set('admDx', a.dx||'');
+  setSel('admPais','Colombia');
+  admPintarDepartamentos(a.departamento||'Magdalena', a.municipio||'');
+  set('admBarrio', a.barrio||''); set('admDir', a.dir||'');
+  set('admAcompNombre', a.acompanante||'');
+  setSel('admAcompParentesco', a.parentesco||'');
+  set('admAcompTel', a.telAcomp||'');
+  set('admObs', a.obs||'');
   editAdmId=id; $('admGuardar').textContent='Actualizar admisión';
   $('admLimpiar').textContent='Cancelar edición';
+  mostrarAvisoDuplicado(null);
   flash($('admMsg'),'Editando una admisión existente. Guarda para aplicar los cambios.','ok');
   window.scrollTo({top:0,behavior:'smooth'});
 }
 function cancelarEdicionAdm(){
-  editAdmId=null; $('admGuardar').textContent='Guardar admisión'; $('admLimpiar').textContent='Limpiar';
+  editAdmId=null;
+  if($('admGuardar')) $('admGuardar').textContent='Guardar admisión';
+  if($('admLimpiar')) $('admLimpiar').textContent='Limpiar';
 }
 function limpiarAdm(keepFecha){
-  ['admDoc','admN1','admN2','admA1','admA2','admNac','admTel','admDir','admEps','admDx','admMed','admObs'].forEach(id=>{ $(id).value=''; $(id).classList.remove('bad'); });
-  if(!keepFecha){ $('admFecha').value=''; }
+  ['admDoc','admN1','admN2','admA1','admA2','admNac','admTel','admEps','admDx','admObs',
+   'admBarrio','admDir','admAcompNombre','admAcompTel'].forEach(id=>{
+    if($(id)){ $(id).value=''; $(id).classList.remove('bad'); }
+  });
+  if($('admTipoDoc')) $('admTipoDoc').value='CC';
+  if($('admSexo')) $('admSexo').value='';
+  if($('admReg')) $('admReg').value='Contributivo';
+  if($('admIng')) $('admIng').value='Atención domiciliaria';
+  if($('admAcompParentesco')) $('admAcompParentesco').value='';
+  if($('admPais')) $('admPais').value='Colombia';
+  admPintarDepartamentos('Magdalena','Fundación');
+  mostrarAvisoDuplicado(null);
+  if(!keepFecha && $('admFecha')){
+    const n=new Date(); n.setMinutes(n.getMinutes()-n.getTimezoneOffset());
+    $('admFecha').value=n.toISOString().slice(0,16);   /* el campo es de solo lectura: se deja la hora actual */
+  }
 }
 $('admLimpiar').addEventListener('click', ()=>{ limpiarAdm(false); cancelarEdicionAdm(); flash($('admMsg'),''); });
+if($('admDoc')) $('admDoc').addEventListener('blur', verificarDuplicado);
+if($('admDepto')) $('admDepto').addEventListener('change', ()=> admPintarMunicipios());
+if($('admVerActivas')) $('admVerActivas').addEventListener('click', abrirAtenciones);
+if($('atnX')) $('atnX').addEventListener('click', cerrarAtenciones);
+if($('atnBuscar')) $('atnBuscar').addEventListener('input', renderAdm);
+if($('ovAtn')) $('ovAtn').addEventListener('click', (e)=>{ if(e.target===$('ovAtn')) cerrarAtenciones(); });
+document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && $('ovAtn') && !$('ovAtn').hidden) cerrarAtenciones(); });
 
 /* ============================================================
    MÓDULO 2 · REGISTRO MÉDICO (flujo simple por tipo + paciente)
@@ -719,7 +952,22 @@ $('formNota').addEventListener('submit', (e)=>{
     texto=hcResumen(hc);
   } else {
     texto=$('ntTexto').value.trim();
-    if(!texto){ flash($('ntMsg'),'Escribe el contenido de la nota.','err'); return; }
+    const ta=$('ntTexto');
+    if(!texto){
+      if(ta) ta.classList.add('bad');
+      flash($('ntMsg'),'Escribe el contenido de la nota.','err');
+      try{ if(ta) ta.focus(); }catch(_){}
+      return;
+    }
+    /* Validación mínima del contenido: evita guardar una evolución vacía o con
+       texto de relleno ("ok", "...", "sin novedad") por error. */
+    if(texto.length < 30){
+      if(ta) ta.classList.add('bad');
+      flash($('ntMsg'),'El contenido es muy corto: escribe al menos 30 caracteres describiendo el estado del paciente, los hallazgos y lo realizado.','err');
+      try{ if(ta) ta.focus(); }catch(_){}
+      return;
+    }
+    if(ta) ta.classList.remove('bad');
   }
   if(editNotaId){
     const l=store.get('notas',[]); const n=l.find(x=>x.id===editNotaId);
@@ -846,7 +1094,7 @@ function reporteConsulta(modo){
       /* firma + sello del profesional que firmo ESTE registro */
       ctx.firma(n);
     });
-  }, { sinFirma:true });
+  }, { sinFirma:true, reporte:true });
   const safe=(nombre||'paciente').replace(/[^a-z0-9]+/gi,'_').replace(/^_+|_+$/g,'').toLowerCase();
   if(modo==='ver'){
     try{
@@ -864,7 +1112,13 @@ function reporteConsulta(modo){
 /* obtiene la admisión (datos demográficos) de un paciente por documento */
 function admisionPorDoc(doc){
   doc=(doc||'').trim();
-  return store.get('admisiones',[]).find(x=>(x.doc||'').trim()===doc) || null;
+  const l=store.get('admisiones',[]).filter(x=>(x.doc||'').trim()===doc);
+  if(!l.length) return null;
+  /* si el paciente tuvo varias admisiones (p. ej. una ya cerrada), se usan los
+     datos de la atención ACTIVA y, entre varias, la más reciente. */
+  const act=l.filter(x=>admEstado(x)==='activa');
+  const pool=act.length ? act : l;
+  return pool.slice().sort((a,b)=> String(b.fecha||'').localeCompare(String(a.fecha||'')))[0];
 }
 
 /* ============================================================
@@ -950,20 +1204,46 @@ function construirDoc(note, titulo, drawBody, opts){
   const nombre=note.pac || nombrePaciente(a) || '—';
   const tipoDoc=a.tipoDoc?(a.tipoDoc+' '):'';
   const boxTop=y; y+=12;
-  const colL=ml+6, colR=ml+ancho/2+4;
-  function par(xl, label, val){
-    d.setFont('helvetica','bold'); d.setFontSize(8.5); d.setTextColor(60,72,88);
-    d.text(label+': ', xl, y);
-    const w=d.getTextWidth(label+': ');
-    d.setFont('helvetica','normal'); d.setTextColor(INK[0],INK[1],INK[2]);
-    d.text(String(val||'—'), xl+w, y);
+  const colL=ml+6, colR=ml+ancho/2+4, colAncho=ancho/2-14;
+  /* fila de dos columnas: cada valor se ajusta al ancho de SU columna, así un
+     diagnóstico, una ubicación o una dirección larga no se salen del recuadro. */
+  function fila(izq, der){
+    const cols=[{x:colL, p:izq},{x:colR, p:der}];
+    let maxL=1; const draw=[];
+    cols.forEach(c=>{
+      if(!c.p) return;
+      const lab = c.p[0] ? (c.p[0]+': ') : '';
+      d.setFont('helvetica','bold'); d.setFontSize(8.5);
+      const labW = lab ? d.getTextWidth(lab) : 0;
+      d.setFont('helvetica','normal');
+      const val = (c.p[1]==null || c.p[1]==='') ? '—' : String(c.p[1]);
+      const lineas = d.splitTextToSize(val, Math.max(60, colAncho-labW));
+      draw.push({x:c.x, lab, labW, lineas:(lineas.length?lineas:['—'])});
+      if(lineas.length>maxL) maxL=lineas.length;
+    });
+    draw.forEach(it=>{
+      it.lineas.forEach((ln,i)=>{
+        const yy=y+i*11;
+        if(i===0 && it.lab){ d.setFont('helvetica','bold'); d.setTextColor(60,72,88); d.text(it.lab, it.x, yy); }
+        d.setFont('helvetica','normal'); d.setTextColor(INK[0],INK[1],INK[2]);
+        d.text(ln, it.x+(i===0?it.labW:0), yy);
+      });
+    });
+    y += 13 + (maxL-1)*11;
   }
-  par(colL,'Paciente',nombre); par(colR,'Documento',tipoDoc+(note.doc||'')); y+=13;
-  var _edad=edadAnios(a.nac, note.fecha);
-  par(colL,'Sexo',a.sexo||'—'); par(colR,'Fecha nac.', (a.nac||'—') + (_edad ? ('   ·   Edad: '+_edad) : '')); y+=13;
-  par(colL,'Dirección',a.dir||'—'); par(colR,'Teléfono',a.tel||'—'); y+=13;
-  par(colL,'Empresa',a.eps||'—'); par(colR,'Régimen',a.regimen||'—'); y+=13;
-  par(colL,'Fecha de atención', fmtFecha(note.fecha)); par(colR,'Profesional',note.medico||'—'); y+=6;
+  const _edad=edadAnios(a.nac, note.fecha);
+  const _ubic=[a.municipio, a.departamento].filter(Boolean).join(', ') + (a.barrio ? (' - '+a.barrio) : '');
+  const _acomp=(a.acompanante||'') + (a.parentesco ? (' ('+a.parentesco+')') : '');
+  fila(['Paciente',nombre], ['Documento',tipoDoc+(note.doc||'')]);
+  fila(['Sexo',a.sexo||'—'], ['Fecha nac.', (a.nac||'—') + (_edad ? ('   ·   Edad: '+_edad) : '')]);
+  fila(['Ubicación', _ubic], ['Dirección', a.dir||'—']);
+  fila(['Teléfono', a.tel||'—'], ['Empresa', a.eps||'—']);
+  fila(['Acompañante', _acomp], ['Tel. acompañante', a.telAcomp||'—']);
+  fila(['Diagnóstico (CIE-10)', a.dx||'—'], ['Régimen', a.regimen||'—']);
+  /* En el reporte de servicios NO se repite la fecha ni el profesional arriba:
+     cada evolución del cuerpo muestra su propia fecha, hora y profesional. */
+  if(!opts.reporte){ fila(['Fecha de atención', fmtFecha(note.fecha)], ['Profesional', note.medico||'—']); }
+  y+=4;
   d.setDrawColor(LINEA[0],LINEA[1],LINEA[2]); d.setLineWidth(0.8);
   d.rect(ml, boxTop, ancho, y-boxTop);
   y+=8;
@@ -1817,6 +2097,7 @@ if($('epsLimpiar')) $('epsLimpiar').addEventListener('click', ()=>{ epsLimpiarFo
 function init(){
   const now = new Date(); now.setMinutes(now.getMinutes()-now.getTimezoneOffset());
   if($('admFecha')) $('admFecha').value = now.toISOString().slice(0,16);
+  try{ admPintarDepartamentos('Magdalena','Fundación'); }catch(e){}   /* Colombia · Magdalena · Fundación */
   repararPerms();
   inicializarCatalogos();
   const u = sesionUser();

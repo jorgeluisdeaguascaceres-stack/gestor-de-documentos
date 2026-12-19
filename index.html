@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NEXUSMED · Plataforma Clínica</title>
 <link rel="stylesheet" href="styles.css">
+<style>
+/* Modal "Atenciones activas": en pantallas angostas (celular) se ocultan las
+   columnas informativas para que los botones de acción queden siempre visibles. */
+@media(max-width:760px){
+  #ovAtn .tablebox table th:nth-child(3), #ovAtn .tablebox table td:nth-child(3),
+  #ovAtn .tablebox table th:nth-child(4), #ovAtn .tablebox table td:nth-child(4),
+  #ovAtn .tablebox table th:nth-child(5), #ovAtn .tablebox table td:nth-child(5){display:none}
+  #ovAtn .tablebox th, #ovAtn .tablebox td{padding:8px 6px;font-size:12px}
+  #ovAtn .tablebox td.right{white-space:normal}
+}
+</style>
 </head>
 <body>
 <header class="appbar">
@@ -90,6 +101,7 @@
     <div class="panel">
       <h3>Datos del paciente e ingreso</h3>
       <form id="formAdm" autocomplete="off">
+        <h4 class="sechc">Paciente</h4>
         <div class="grid">
           <div><label>Tipo de documento</label>
             <select id="admTipoDoc"><option>CC</option><option>TI</option><option>RC</option><option>CE</option><option>PA</option><option>NUIP</option></select></div>
@@ -101,27 +113,74 @@
           <div><label>Fecha de nacimiento</label><input id="admNac" type="date"></div>
           <div><label>Sexo</label><select id="admSexo"><option value="">—</option><option>Femenino</option><option>Masculino</option><option>Otro</option></select></div>
           <div><label>Teléfono</label><input id="admTel" inputmode="tel"></div>
-          <div><label>Dirección</label><input id="admDir"></div>
           <div><label>EPS / Aseguradora</label><input id="admEps" list="epsListDL" placeholder="Nueva EPS, Sanitas..."><datalist id="epsListDL"></datalist></div>
           <div><label>Régimen</label><select id="admReg"><option>Contributivo</option><option>Subsidiado</option><option>Particular</option><option>Especial</option></select></div>
-          <div><label>Tipo de ingreso</label><select id="admIng"><option>Urgencias</option><option>Consulta domiciliaria</option><option>Hospitalización</option><option>Procedimiento</option></select></div>
-          <div><label>Fecha y hora de ingreso</label><input id="admFecha" class="dtpick" type="text" readonly autocomplete="off" placeholder="año-mes-día hora:min"></div>
-          <div><label>Diagnóstico de ingreso (CIE-10)</label><input id="admDx" list="cie10DL" autocomplete="off" placeholder="Ej. J00 - Rinofaringitis"></div>
-          <div><label>Médico / profesional</label><input id="admMed" placeholder="Dr(a). ..."></div>
-          <div class="wide"><label>Observaciones</label><textarea id="admObs" rows="3"></textarea></div>
         </div>
+        <div id="admDupWarn" hidden style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#8a5a00;background:#fff6e5;border:1px solid #e8c98a;border-radius:10px;padding:10px 12px"></div>
+
+        <h4 class="sechc">Ingreso</h4>
+        <div class="grid">
+          <div><label>Tipo de ingreso</label>
+            <select id="admIng"><option selected>Atención domiciliaria</option></select></div>
+          <div><label>Fecha y hora de ingreso</label><input id="admFecha" class="dtpick" type="text" readonly autocomplete="off" placeholder="año-mes-día hora:min"></div>
+          <div class="wide"><label>Diagnóstico de ingreso (CIE-10)</label><input id="admDx" list="cie10DL" autocomplete="off" placeholder="Ej. J00 - Rinofaringitis"></div>
+        </div>
+
+        <h4 class="sechc">Ubicación geográfica <span class="hcsep">· georreferenciación</span></h4>
+        <div class="grid">
+          <div><label>País</label>
+            <select id="admPais"><option selected>Colombia</option></select></div>
+          <div><label>Departamento</label><select id="admDepto"></select></div>
+          <div><label>Municipio</label><select id="admMunicipio"></select></div>
+          <div><label>Barrio</label><input id="admBarrio" placeholder="Barrio o vereda"></div>
+          <div class="wide"><label>Dirección</label><input id="admDir" placeholder="Calle 10 # 5-20, Mz 3 Casa 12"></div>
+        </div>
+
+        <h4 class="sechc">Acompañante / cuidador</h4>
+        <div class="grid">
+          <div class="wide"><label>Nombre del acompañante</label><input id="admAcompNombre" placeholder="Nombre y apellido del acompañante o cuidador"></div>
+          <div><label>Parentesco</label>
+            <select id="admAcompParentesco">
+              <option value="">—</option>
+              <option>Hijo/a</option>
+              <option>Cónyuge</option>
+              <option>Padre/Madre</option>
+              <option>Familiar</option>
+              <option>Cuidador</option>
+              <option>Otro</option>
+            </select></div>
+          <div><label>Teléfono del acompañante</label><input id="admAcompTel" inputmode="tel" placeholder="300 000 0000"></div>
+        </div>
+
+        <h4 class="sechc">Observaciones</h4>
+        <div class="grid">
+          <div class="wide"><textarea id="admObs" rows="3" placeholder="Observaciones de la admisión (opcional)"></textarea></div>
+        </div>
+
         <div class="actions">
           <button class="btn" id="admGuardar" type="submit">Guardar admisión</button>
           <button class="btn ghost" id="admLimpiar" type="button">Limpiar</button>
+          <button class="btn ghost" id="admVerActivas" type="button">Atenciones activas</button>
           <span class="msg" id="admMsg"></span>
         </div>
       </form>
     </div>
-    <div class="panel">
-      <div class="ptop"><h3>Admisiones recientes</h3><span class="count" id="admCount">0 registros</span></div>
-      <div class="tablebox">
-        <table><thead><tr><th>Ingreso</th><th>Paciente</th><th>Documento</th><th>Tipo</th><th>EPS</th><th>Médico</th><th></th></tr></thead>
-        <tbody id="admTb"></tbody></table>
+
+    <!-- ============ MODAL · ATENCIONES ACTIVAS ============ -->
+    <div class="overlay" id="ovAtn" hidden>
+      <div class="modal" style="width:min(1040px,100%)">
+        <div class="mtop"><h3>Atenciones activas</h3><button class="mx" id="atnX" type="button">&times;</button></div>
+        <p class="hint">Pacientes con atención domiciliaria vigente. Puede <b>editar</b> sus datos, <b>cerrar / dar de alta</b> la atención o <b>eliminar</b> la admisión.</p>
+        <div class="toolbar" style="margin-bottom:12px">
+          <input class="search" id="atnBuscar" placeholder="Buscar por nombre o número de documento" autocomplete="off">
+          <span class="count" id="atnCount">0 atenciones activas</span>
+        </div>
+        <div class="tablebox" style="max-height:58vh">
+          <table>
+            <thead><tr><th>Ingreso</th><th>Paciente</th><th>Ubicación</th><th>Acompañante</th><th>Diagnóstico</th><th></th></tr></thead>
+            <tbody id="atnTb"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </section>
@@ -427,7 +486,7 @@
           <div><label>Documento</label><input id="ntDoc" readonly></div>
           <div><label>Médico / profesional</label><input id="ntMed" readonly title="Se registra automáticamente con el profesional que inició sesión y no se puede cambiar." placeholder="Dr(a). ..."></div>
           <div><label class="req">Fecha y hora de la nota</label><input id="ntFecha" class="dtpick" type="text" readonly autocomplete="off" placeholder="año-mes-día hora:min"><span class="hint">Se llena con la hora actual. Puede cambiarla para registrar una nota de días anteriores.</span></div>
-          <div class="wide" id="ntSimpleBox"><label class="req">Contenido de la nota</label><textarea id="ntTexto" rows="6" placeholder="S: ... O: ... A: ... P: ..."></textarea></div>
+          <div class="wide" id="ntSimpleBox"><label class="req">Contenido de la nota</label><textarea id="ntTexto" rows="6" placeholder="S: ... O: ... A: ... P: ..."></textarea><span class="hint">Mínimo 30 caracteres: describa el estado del paciente, los hallazgos y las acciones realizadas.</span></div>
         </div>
 
         <!-- Formulario estructurado de HISTORIA CLÍNICA (formato EPS) -->
