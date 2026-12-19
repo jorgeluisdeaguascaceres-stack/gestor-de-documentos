@@ -1233,7 +1233,8 @@ function reporteConsulta(modo){
          es la que se envia a la EPS para el cobro. El resto de notas
          conservan el resumen de texto. */
       if(esHC(n.tipo)){ cuerpoHistoria(ctx, n.hc||{}); }
-      else { ctx.campo('Contenido', (n.texto&&n.texto.trim())?n.texto:'(sin contenido)'); }
+      /* el texto de la nota va en su propia línea, debajo de "Contenido:" */
+      else { ctx.campo('Contenido', (n.texto&&n.texto.trim())?n.texto:'(sin contenido)', {salto:true}); }
       /* firma + sello del profesional que firmo ESTE registro */
       ctx.firma(n);
     });
@@ -1295,18 +1296,25 @@ function construirDoc(note, titulo, drawBody, opts){
     d.text(titulo.toUpperCase(), ml+6, y+1); y+=16;
     d.setTextColor(INK[0],INK[1],INK[2]);
   }
-  function campo(label, valor){
+  /* campo(label, valor, opciones)
+     opciones.salto = true → imprime la etiqueta sola y el valor empieza en la
+     línea siguiente, alineado al margen izquierdo (se usa en "Contenido:" de
+     cada evolución para que la nota no quede pegada a la palabra). */
+  function campo(label, valor, op){
+    op = op || {};
     valor=(valor==null||valor==='')?'—':String(valor);
     d.setFont('helvetica','bold'); d.setFontSize(9); d.setTextColor(60,72,88);
     const lab=(label?label+': ':'');
-    const labW=d.getTextWidth(lab);
+    const labW = op.salto ? 0 : d.getTextWidth(lab);
     d.setFont('helvetica','normal'); d.setTextColor(INK[0],INK[1],INK[2]);
-    const lineas=d.splitTextToSize(valor, ancho-labW-10);
+    const lineas=d.splitTextToSize(valor, op.salto ? (ancho-8) : (ancho-labW-10));
     /* El texto FLUYE linea por linea: si es largo, continua en la pagina
        siguiente en vez de saltar el bloque completo (eso dejaba una hoja casi
-       vacia). Solo aseguramos que la primera linea quepa. */
-    nl(14);
+       vacia). Solo aseguramos que la primera linea quepa; si el valor va en
+       línea aparte, se reserva también el renglón de la etiqueta. */
+    nl(op.salto ? 26 : 14);
     if(lab){ d.setFont('helvetica','bold'); d.setTextColor(60,72,88); d.text(lab, ml+4, y); }
+    if(op.salto){ y+=13; }                  /* salto de línea tras la etiqueta */
     d.setFont('helvetica','normal'); d.setTextColor(INK[0],INK[1],INK[2]);
     lineas.forEach((ln,i)=>{
       if(i>0) nl(12);
@@ -1315,20 +1323,10 @@ function construirDoc(note, titulo, drawBody, opts){
     y+=2;
   }
 
-  /* ---------- encabezado ---------- */
-  let txtX=ml;
-  if(ips.logo && /^data:image\/(png|jpeg)/.test(ips.logo)){
-    try{
-      const fmt=/^data:image\/png/.test(ips.logo)?'PNG':'JPEG';
-      let lw=62, lh=62;
-      try{ const pr=d.getImageProperties(ips.logo); if(pr&&pr.width&&pr.height){ lw=Math.min(76, 62*pr.width/pr.height); lh=62; if(lw>86){ lw=86; lh=86*pr.height/pr.width; } } }catch(_){}
-      d.addImage(ips.logo, fmt, ml, y-2, lw, lh);
-      txtX=ml+lw+20;
-    }catch(_){ }
-  }
-  d.setFont('helvetica','bold'); d.setFontSize(15); d.setTextColor(11,22,34);
-  if(ips.nombre){ d.text(ips.nombre, txtX, y); y+=15; }
-  d.setFont('helvetica','normal'); d.setFontSize(8.5); d.setTextColor(GRIS[0],GRIS[1],GRIS[2]);
+  /* ---------- encabezado (membrete de TODOS los PDF) ---------- */
+  /* 1) Primero se arma el texto del membrete: Nombre, NIT/Habilitación,
+        Dirección/Tel/Correo y Ciudad/Municipio. Se calcula aparte para saber
+        qué alto ocupa el bloque y dimensionar el logo contra esa referencia. */
   const subLineas=[];
   const idItems=[ips.nit?('NIT '+ips.nit):'', ips.hab?('Habilitación '+ips.hab):''].filter(Boolean).join('     ·     ');
   if(idItems) subLineas.push(idItems);
@@ -1336,9 +1334,50 @@ function construirDoc(note, titulo, drawBody, opts){
   const contacto=[ips.tel?('Tel. '+ips.tel):'', ips.email?('Correo: '+ips.email):''].filter(Boolean).join('     ·     ');
   if(contacto) subLineas.push(contacto);
   if(ips.ciudad) subLineas.push(ips.ciudad);
-  subLineas.forEach(function(ln){ d.text(ln, txtX, y); y+=11; });
-  if(!ips.nombre && !subLineas.length){ y+=16; }
-  if(y < mt+66){ y = mt+66; }
+
+  const topY = y;                                  /* borde superior del membrete */
+  const altoInfo = 15 + subLineas.length*11;       /* alto real de las líneas de la IPS (~48-59 pt) */
+  /* 2) Logo del membrete. Antes quedaba topado en 62 pt de alto y 76 pt de
+        ancho, así que se veía pequeño. Ahora:
+        · manda el ALTO y el ancho sale de la proporción real de la imagen
+          (equivalente a object-fit: contain), por lo que NUNCA se deforma;
+        · un logo horizontal (lo habitual) crece a lo ancho hasta ocupar el
+          alto de las 4 líneas de la IPS y se limita solo por el espacio que
+          deja el texto, sin empujarlo fuera del margen;
+        · un logo cuadrado/alto crece en alto, que es lo único que lo agranda. */
+  d.setFont('helvetica','normal'); d.setFontSize(8.5);
+  let anchoTxt=0; subLineas.forEach(function(l){ anchoTxt=Math.max(anchoTxt, d.getTextWidth(l)); });
+  if(ips.nombre){ d.setFont('helvetica','bold'); d.setFontSize(15); anchoTxt=Math.max(anchoTxt, d.getTextWidth(ips.nombre)); }
+  const logoWMax = Math.max(120, Math.min(250, ancho - 24 - anchoTxt));  /* ancho que deja libre el texto */
+  const logoTop = topY - 8;                        /* el logo sube un poco sobre la primera línea */
+  let txtX=ml, logoH=0, logoW=0;
+  if(ips.logo && /^data:image\/(png|jpeg)/.test(ips.logo)){
+    try{
+      const fmt=/^data:image\/png/.test(ips.logo)?'PNG':'JPEG';
+      let ar=1;                                    /* proporción ancho/alto del logo */
+      try{ const pr=d.getImageProperties(ips.logo); if(pr&&pr.width&&pr.height){ ar=pr.width/pr.height; } }catch(_){}
+      /* alto objetivo: horizontal = alto del bloque de la IPS (sin mover la
+         paginación); cuadrado/alto = hasta 88 pt para que sí se agrande */
+      const altoObj = (ar>=1.6) ? Math.min(70, Math.max(66, Math.round(altoInfo*1.18)))
+                                : Math.min(88, Math.max(74, Math.round(altoInfo*1.5)));
+      logoH=altoObj; logoW=logoH*ar;
+      if(logoW>logoWMax){ logoW=logoWMax; logoH=logoW/ar; }   /* object-fit: contain */
+      d.addImage(ips.logo, fmt, ml, logoTop, logoW, logoH);
+      txtX=ml+logoW+20;
+    }catch(_){ logoH=0; logoW=0; txtX=ml; }
+  }
+  /* 3) El texto del membrete se centra verticalmente frente al logo. */
+  let ty = topY + (logoH>altoInfo ? (logoH-altoInfo)/2 : 0);
+  d.setFont('helvetica','bold'); d.setFontSize(15); d.setTextColor(11,22,34);
+  if(ips.nombre){ d.text(ips.nombre, txtX, ty); ty+=15; }
+  d.setFont('helvetica','normal'); d.setFontSize(8.5); d.setTextColor(GRIS[0],GRIS[1],GRIS[2]);
+  subLineas.forEach(function(ln){ d.text(ln, txtX, ty); ty+=11; });
+  if(!ips.nombre && !subLineas.length){ ty+=16; }
+  /* 4) El corte del membrete va debajo de lo más alto (logo o texto). Si cabe
+        en la banda de siempre (66 pt) se deja EXACTAMENTE igual que antes, así
+        la paginación del documento no se mueve por el logo. */
+  y = Math.max(ty+4, logoTop+logoH+4);
+  if(y <= mt+72){ y = mt+66; }
   d.setDrawColor(LINEA[0],LINEA[1],LINEA[2]); d.setLineWidth(0.8); d.line(ml,y,pw-mr,y); y+=4;
   d.setFont('helvetica','bold'); d.setFontSize(11.5); d.setTextColor(11,22,34);
   d.text(String(titulo).toUpperCase(), pw/2, y+12, {align:'center'}); y+=22;
