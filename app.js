@@ -245,7 +245,10 @@ const VIEW_PERM = { admision:'admision', registro:'registro', consulta:'consulta
 function goView(name){
   if(VIEW_PERM[name] && !can(VIEW_PERM[name])){ alert('No tienes permiso para acceder a este módulo.'); return; }
   if(name==='registro') regMostrarTipos();
-  if(name==='consulta') refreshMedList();
+  /* Consulta clínica entra SIEMPRE en limpio: al llegar desde Inicio o desde
+     otro módulo no debe quedar el documento, los filtros ni los resultados de
+     la búsqueda anterior (evita ver datos de otro paciente por descuido). */
+  if(name==='consulta'){ refreshMedList(); consultaReset(); }
   document.querySelectorAll('.view').forEach(v=> v.classList.toggle('sel', v.id===name));
   window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -1169,7 +1172,34 @@ function refreshMedList(){
   nombres.forEach(m=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; sel.appendChild(o); });
   if(prev && set.has(prev)) sel.value=prev;
 }
+/* deja el módulo como recién abierto: documento y filtros vacíos, tabla sin
+   filas y estado de RESULTADOS limpio (no se muestran consultas anteriores). */
+function consultaReset(){
+  if($('csDoc'))  $('csDoc').value='';
+  if($('csServ')) $('csServ').value='';
+  if($('csMed'))  $('csMed').value='';
+  if($('csD1'))   $('csD1').value='';
+  if($('csD2'))   $('csD2').value='';
+  csResultados = [];
+  const tb=$('csTb'); if(tb) tb.innerHTML='';
+  if($('csCount')) $('csCount').textContent='0 registros';
+  if($('csPdf')) $('csPdf').disabled=true;
+  if($('csVer')) $('csVer').disabled=true;
+  if($('csPac')) $('csPac').textContent='';
+  if($('csMsg')) flash($('csMsg'),'');
+}
+/* la píldora del servicio se ve (y se comporta) como un enlace: se inyecta una
+   sola vez el estilo, sin tocar la hoja de estilos del proyecto. */
+function consultaPillEstilo(){
+  if(document.getElementById('csPillCss')) return;
+  const st=document.createElement('style'); st.id='csPillCss';
+  st.textContent =
+    '#csTb .pill.cy{cursor:pointer;transition:filter .15s ease, box-shadow .15s ease, transform .15s ease}'+
+    '#csTb .pill.cy:hover,#csTb .pill.cy:focus-visible{filter:brightness(.9);box-shadow:0 0 0 2px rgba(20,90,180,.28);transform:translateY(-1px);outline:none}';
+  document.head.appendChild(st);
+}
 function renderConsulta(lista){
+  consultaPillEstilo();
   csResultados = lista;
   const tb=$('csTb'); tb.innerHTML='';
   $('csCount').textContent = lista.length + (lista.length===1?' registro':' registros');
@@ -1181,7 +1211,16 @@ function renderConsulta(lista){
   lista.forEach(n=>{
     const tr=document.createElement('tr');
     tr.appendChild(td(fmtFecha(n.fecha)));
-    const tt=document.createElement('td'); const p=document.createElement('span'); p.className='pill cy'; p.textContent=n.tipo; tt.appendChild(p); tr.appendChild(tt);
+    /* Servicio: la píldora abre SOLO ese registro en vista previa */
+    const tt=document.createElement('td');
+    const p=document.createElement('span');
+    p.className='pill cy';
+    p.textContent=n.tipo;
+    p.title='Ver solo esta nota en PDF';
+    p.tabIndex=0;
+    p.addEventListener('click', (ev)=>{ ev.stopPropagation(); reporteConsulta('ver', n); });
+    p.addEventListener('keydown', (ev)=>{ if(ev.key==='Enter' || ev.key===' '){ ev.preventDefault(); reporteConsulta('ver', n); } });
+    tt.appendChild(p); tr.appendChild(tt);
     tr.appendChild(td(n.pac));
     tr.appendChild(td(n.medico));
     tb.appendChild(tr);
@@ -1192,7 +1231,7 @@ function nombrePorDoc(doc){
   const n=store.get('notas',[]).find(x=>(x.doc||'').trim()===doc); return n?n.pac:'';
 }
 $('formCons').addEventListener('submit', (e)=>{ e.preventDefault(); const l=consultaFiltrar(); if(l){ flash($('csMsg'),''); renderConsulta(l); } });
-$('csLimpiar').addEventListener('click', ()=>{ $('csDoc').value=''; $('csServ').value=''; if($('csMed'))$('csMed').value=''; $('csD1').value=''; $('csD2').value=''; renderConsulta([]); $('csPac').textContent=''; flash($('csMsg'),''); });
+$('csLimpiar').addEventListener('click', ()=>{ consultaReset(); });
 $('csServ').addEventListener('change', ()=>{ if($('csDoc').value.trim()){ const l=consultaFiltrar(); if(l) renderConsulta(l); } });
 if($('csMed')) $('csMed').addEventListener('change', ()=>{ if($('csDoc').value.trim()){ const l=consultaFiltrar(); if(l) renderConsulta(l); } });
 ['csD1','csD2'].forEach(id=>{ if($(id)) $(id).addEventListener('change', ()=>{ if($('csDoc').value.trim()){ const l=consultaFiltrar(); if(l) renderConsulta(l); } }); });
@@ -1206,11 +1245,15 @@ function consultaVer(){ reporteConsulta('ver'); }
    modo, lo ABRE para vista previa en una pestana nueva ('ver') o lo DESCARGA
    ('descargar'). Cada registro queda firmado y sellado por su profesional
    (auxiliar, medico o terapeuta). */
-function reporteConsulta(modo){
-  if(!csResultados.length){ flash($('csMsg'),'Primero realiza una consulta con resultados.','err'); return; }
+function reporteConsulta(modo, solo){
+  /* solo = un registro concreto: se genera el MISMO PDF pero con esa única
+     nota (lo usa el clic en la píldora del servicio). Sin 'solo' se exporta
+     la consulta completa, como siempre. */
+  const lista = solo ? [solo] : csResultados;
+  if(!lista.length){ flash($('csMsg'),'Primero realiza una consulta con resultados.','err'); return; }
   if(!(window.jspdf && window.jspdf.jsPDF)){ flash($('csMsg'),'No se pudo cargar el generador de PDF.','err'); return; }
-  const doc=$('csDoc').value.trim();
-  const nombre=csResultados[0].pac || nombrePorDoc(doc) || '—';
+  const doc=($('csDoc').value.trim() || (solo&&solo.doc) || '');
+  const nombre=lista[0].pac || nombrePorDoc(doc) || '—';
   const d1=$('csD1').value, d2=$('csD2').value, serv=$('csServ').value;
   const med=$('csMed')?$('csMed').value:'';
   /* nota sintetica: reutiliza el mismo encabezado + ficha de paciente
@@ -1218,12 +1261,19 @@ function reporteConsulta(modo){
      omite (sinFirma) porque cada registro lleva SU propia firma y sello. */
   const synth={ doc:doc, pac:nombre, fecha:new Date().toISOString(), medico:(med||''), firma:'' };
   const { d } = construirDoc(synth, 'Reporte de servicios clínicos domiciliarios', (ctx)=>{
-    ctx.band('Parámetros del reporte');
-    ctx.campo('Rango', (d1||d2) ? ((d1||'inicio')+' a '+(d2||'hoy')) : 'Todas las fechas');
-    ctx.campo('Servicio', serv||'Todos');
-    ctx.campo('Profesional', med||'Todos');
-    ctx.campo('Total', csResultados.length+' registro(s)');
-    csResultados.forEach((n,i)=>{
+    if(solo){
+      /* vista de UNA nota: en vez de los filtros de la búsqueda se indica el
+         servicio exacto que se está abriendo */
+      ctx.band('Registro consultado');
+      ctx.campo('Servicio', solo.tipo||'—');
+    }else{
+      ctx.band('Parámetros del reporte');
+      ctx.campo('Rango', (d1||d2) ? ((d1||'inicio')+' a '+(d2||'hoy')) : 'Todas las fechas');
+      ctx.campo('Servicio', serv||'Todos');
+      ctx.campo('Profesional', med||'Todos');
+      ctx.campo('Total', lista.length+' registro(s)');
+    }
+    lista.forEach((n,i)=>{
       ctx.band((i+1)+'. '+(n.tipo||'Registro clínico')+' – Domiciliaria');
       ctx.campo('Fecha', fmtFecha(n.fecha));
       ctx.campo('Profesional', n.medico||'—');
