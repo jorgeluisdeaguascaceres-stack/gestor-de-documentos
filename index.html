@@ -209,7 +209,7 @@
       <p class="hint">Elija una opción para comenzar.</p>
       <div class="biglist" id="regTipoList">
         <button class="bigbtn" type="button" data-tipo="Historia clínica">Historia clínica</button>
-        <button class="bigbtn" type="button" data-tipo="Evolución de enfermería">Evolución de enfermería</button>
+        <button class="bigbtn" type="button" data-tipo="Nota de enfermería">Nota de enfermería</button>
         <button class="bigbtn" type="button" data-tipo="Evolución de psicología">Evolución de psicología</button>
         <button class="bigbtn" type="button" data-tipo="Evolución de terapia física">Evolución de terapia física</button>
         <button class="bigbtn" type="button" data-tipo="Evolución de fonoaudiología">Evolución de fonoaudiología</button>
@@ -264,7 +264,7 @@
             <select id="csServ">
               <option value="">Todos los servicios</option>
               <option>Historia clínica</option>
-              <option>Evolución de enfermería</option>
+              <option>Nota de enfermería</option>
               <option>Evolución de psicología</option>
               <option>Evolución de terapia física</option>
               <option>Evolución de fonoaudiología</option>
@@ -367,7 +367,7 @@
             <div class="ptop"><h3>Permiso para crear notas</h3></div>
             <p class="hint">Active el tipo de nota que cada persona puede <b>crear y editar</b>. <b>Ver</b> una nota siempre está permitido a quien tenga acceso al módulo Registro: por eso un médico puede leer una nota de enfermería aunque no la pueda redactar, y una auxiliar puede leer una historia clínica o una terapia aunque no la pueda crear. Pase el cursor sobre cada columna para ver el tipo completo.</p>
             <div class="tablebox">
-              <table class="mcrear"><thead><tr><th>Usuario</th><th>Rol</th><th title="Historia clínica">H. clínica</th><th title="Evolución de enfermería">Enfermería</th><th title="Evolución de psicología">Psicología</th><th title="Evolución de terapia física">T. física</th><th title="Evolución de fonoaudiología">Fonoaud.</th><th title="Evolución de terapia de salud ocupacional">T. ocup.</th><th title="Nota de servicio de cama">N. cama</th><th title="Limpieza y cuidado de la traqueotomía">Traqueo.</th></tr></thead>
+              <table class="mcrear"><thead><tr><th>Usuario</th><th>Rol</th><th title="Historia clínica">H. clínica</th><th title="Nota de enfermería">Enfermería</th><th title="Evolución de psicología">Psicología</th><th title="Evolución de terapia física">T. física</th><th title="Evolución de fonoaudiología">Fonoaud.</th><th title="Evolución de terapia de salud ocupacional">T. ocup.</th><th title="Nota de servicio de cama">N. cama</th><th title="Limpieza y cuidado de la traqueotomía">Traqueo.</th></tr></thead>
               <tbody id="usrCrearTb"></tbody></table>
             </div>
           </div>
@@ -497,7 +497,7 @@
           <div><label>Documento</label><input id="ntDoc" readonly></div>
           <div><label>Médico / profesional</label><input id="ntMed" readonly title="Se registra automáticamente con el profesional que inició sesión y no se puede cambiar." placeholder="Dr(a). ..."></div>
           <div><label class="req">Fecha y hora de la nota</label><input id="ntFecha" class="dtpick" type="text" readonly autocomplete="off" placeholder="año-mes-día hora:min"><span class="hint">Se llena con la hora actual. Puede cambiarla para registrar una nota de días anteriores.</span></div>
-          <!-- Turno de enfermería: solo aparece en la Evolución de enfermería.
+          <!-- Turno de enfermería: solo aparece en la Nota de enfermería.
                El valor guardado es el texto que se imprime en el PDF. -->
           <div id="ntTurnoBox" hidden><label>Turno / Horario</label><select id="ntTurno">
             <option value="">No aplica / Visita puntual</option>

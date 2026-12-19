@@ -46,7 +46,7 @@ const ROLES = { maestro:'Maestro', admin:'Administrador', medico:'Médico', auxi
    a quien tenga acceso al módulo Registro. */
 const TIPOS_NOTA = [
   {key:'hc',   label:'Historia clínica',                               corto:'H. clínica'},
-  {key:'enf',  label:'Evolución de enfermería',                        corto:'Enfermería'},
+  {key:'enf',  label:'Nota de enfermería',                              corto:'Enfermería'},
   {key:'psi',  label:'Evolución de psicología',                        corto:'Psicología'},
   {key:'tf',   label:'Evolución de terapia física',                     corto:'T. física'},
   {key:'fono', label:'Evolución de fonoaudiología',                     corto:'Fonoaud.'},
@@ -55,6 +55,13 @@ const TIPOS_NOTA = [
   {key:'traq', label:'Limpieza y cuidado de la traqueotomía',           corto:'Traqueo.'}
 ];
 const TIPO_KEY = {}; TIPOS_NOTA.forEach(t=> TIPO_KEY[t.label]=t.key);
+/* Las notas ya guardadas se llamaban "Evolución de enfermería". El nombre viejo
+   se traduce al actual solo para MOSTRAR y FILTRAR: así las notas anteriores
+   siguen apareciendo con su nombre nuevo y ninguna queda oculta. */
+const TIPO_ALIAS = { 'Evolución de enfermería':'Nota de enfermería' };
+function tipoNombre(t){ return TIPO_ALIAS[t] || t || ''; }
+function mismoTipo(a,b){ return tipoNombre(a)===tipoNombre(b); }
+TIPO_KEY['Evolución de enfermería']='enf';   /* permisos de las notas anteriores */
 /* construye un mapa {clave:valor} aplicando fn a cada tipo de nota */
 function crearSet(fn){ const o={}; TIPOS_NOTA.forEach(t=> o[t.key]=fn(t.key)); return o; }
 /* notas propias del personal de enfermería / auxiliar */
@@ -807,7 +814,7 @@ function renderReg(){
   const tb=$('regTb'); if(!tb) return; tb.innerHTML='';
   const selMes=$('regMes');
   let todas=[];
-  if(regPac){ todas=store.get('notas',[]).filter(n=> (n.doc||'').trim()===regPac.doc && n.tipo===regTipo); }
+  if(regPac){ todas=store.get('notas',[]).filter(n=> (n.doc||'').trim()===regPac.doc && mismoTipo(n.tipo, regTipo)); }
   todas.sort((a,b)=> (b.fecha||'').localeCompare(a.fecha||''));
 
   /* meses con notas (más reciente primero) */
@@ -841,7 +848,7 @@ function renderReg(){
   lista.forEach(n=>{
     const tr=document.createElement('tr');
     tr.appendChild(td(fmtFecha(n.fecha)));
-    const tt=document.createElement('td'); const p=document.createElement('span'); p.className='pill cy'; p.textContent=n.tipo; tt.appendChild(p); tr.appendChild(tt);
+    const tt=document.createElement('td'); const p=document.createElement('span'); p.className='pill cy'; p.textContent=tipoNombre(n.tipo); tt.appendChild(p); tr.appendChild(tt);
     tr.appendChild(td(n.medico));
     const acc=document.createElement('td'); acc.className='right';
     /* Editar: con permiso 'editar' puede editar cualquier nota; sin ese permiso, solo el autor puede editar la suya */
@@ -899,7 +906,7 @@ const HC_NORMALES = {
 })();
 const esHC = (tipo)=> tipo==='Historia clínica';
 /* el turno/horario es propio de la evolución de enfermería */
-const esEnf = (tipo)=> tipo==='Evolución de enfermería';
+const esEnf = (tipo)=> mismoTipo(tipo, 'Nota de enfermería');
 function turnoToggle(tipo){
   const box=$('ntTurnoBox'); if(!box) return;
   box.hidden = !esEnf(tipo);
@@ -1049,8 +1056,8 @@ function abrirNota(id, ro){
   inicializarCatalogos();
   if(editNotaId){
     const n=store.get('notas',[]).find(x=>x.id===editNotaId); if(!n){ return; }
-    $('notaTit').textContent=(soloLectura?'Ver ':'Editar ')+(n.tipo||'nota').toLowerCase();
-    $('ntTipo').value=n.tipo; $('ntPac').value=n.pac||'—'; $('ntDoc').value=n.doc||'';
+    $('notaTit').textContent=(soloLectura?'Ver ':'Editar ')+(tipoNombre(n.tipo)||'nota').toLowerCase();
+    $('ntTipo').value=tipoNombre(n.tipo); $('ntPac').value=n.pac||'—'; $('ntDoc').value=n.doc||'';
     $('ntMed').value=n.medico||''; $('ntTexto').value=n.texto||''; $('ntFecha').value=isoToLocalInput(n.fecha);
     if($('ntTurno')) $('ntTurno').value=n.turno||'';
     hcToggle(n.tipo); if(esHC(n.tipo)) hcFill(n.hc);
@@ -1083,7 +1090,7 @@ $('notaX').addEventListener('click', cerrarNota);
 $('notaCancel').addEventListener('click', cerrarNota);
 $('formNota').addEventListener('submit', (e)=>{
   e.preventDefault();
-  const tipo=$('ntTipo').value;
+  const tipo=tipoNombre($('ntTipo').value);   /* unifica el nombre anterior */
   if(soloLectura){ cerrarNota(); return; }
   if(editNotaId){
     /* Editar: con permiso 'editar' cualquier nota; sin ese permiso, solo el autor puede editar la suya */
@@ -1168,7 +1175,7 @@ function consultaFiltrar(){
   const d1=$('csD1').value, d2=$('csD2').value;
   if(!doc){ flash($('csMsg'),'Indica el número de documento del paciente.','err'); return null; }
   let lista=store.get('notas',[]).filter(n=> (n.doc||'').trim()===doc);
-  if(serv) lista=lista.filter(n=> n.tipo===serv);
+  if(serv) lista=lista.filter(n=> mismoTipo(n.tipo, serv));
   if(med) lista=lista.filter(n=> (n.medico||'').trim()===med);
   if(d1) lista=lista.filter(n=> fechaSoloDia(n.fecha) >= d1);
   if(d2) lista=lista.filter(n=> fechaSoloDia(n.fecha) <= d2);
@@ -1230,7 +1237,7 @@ function renderConsulta(lista){
     const tt=document.createElement('td');
     const p=document.createElement('span');
     p.className='pill cy';
-    p.textContent=n.tipo;
+    p.textContent=tipoNombre(n.tipo);
     p.title='Ver solo esta nota en PDF';
     p.tabIndex=0;
     p.addEventListener('click', (ev)=>{ ev.stopPropagation(); reporteConsulta('ver', n); });
@@ -1263,12 +1270,11 @@ function consultaVer(){ reporteConsulta('ver'); }
 /* Título del encabezado según lo que se exporta: si todos los registros son del
    mismo servicio, el título lo nombra; si vienen mezclados, el genérico. */
 function tituloReporteServicios(lista){
-  const tipos=Array.from(new Set((lista||[]).map(n=>((n&&n.tipo)||'').trim()).filter(Boolean)));
-  if(tipos.length!==1) return 'Reporte de servicios clínicos domiciliarios';
-  const t=tipos[0];
-  if(t==='Historia clínica')          return 'Reporte de historia clínica domiciliaria';
-  if(t==='Evolución de enfermería')   return 'Reporte de evolución de enfermería domiciliario';
-  return 'Reporte de '+t+' domiciliario';
+  const tipos=Array.from(new Set((lista||[]).map(n=>tipoNombre(((n&&n.tipo)||'').trim())).filter(Boolean)));
+  /* varios servicios: encabezado general (sin la palabra "Reporte") */
+  if(tipos.length!==1) return 'Servicios clínicos domiciliarios';
+  /* un solo servicio: el título es el nombre de la nota + DOMICILIARIA */
+  return tipos[0]+' domiciliaria';
 }
 function reporteConsulta(modo, solo){
   /* solo = un registro concreto: se genera el MISMO PDF pero con esa única
@@ -1290,7 +1296,7 @@ function reporteConsulta(modo, solo){
       /* vista de UNA nota: en vez de los filtros de la búsqueda se indica el
          servicio exacto que se está abriendo */
       ctx.band('Registro consultado');
-      ctx.campo('Servicio', solo.tipo||'—');
+      ctx.campo('Servicio', tipoNombre(solo.tipo)||'—');
     }else{
       ctx.band('Parámetros del reporte');
       ctx.campo('Rango', (d1||d2) ? ((d1||'inicio')+' a '+(d2||'hoy')) : 'Todas las fechas');
@@ -1299,7 +1305,7 @@ function reporteConsulta(modo, solo){
       ctx.campo('Total', lista.length+' registro(s)');
     }
     lista.forEach((n,i)=>{
-      ctx.band((i+1)+'. '+(n.tipo||'Registro clínico')+' – Domiciliaria');
+      ctx.band((i+1)+'. '+(tipoNombre(n.tipo)||'Registro clínico')+' – Domiciliaria');
       ctx.campo('Fecha', fmtFecha(n.fecha));
       ctx.campo('Profesional', n.medico||'—');
       if(n.especialidad){ ctx.campo('Especialidad', n.especialidad); }
