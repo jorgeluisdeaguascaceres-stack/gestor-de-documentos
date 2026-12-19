@@ -176,6 +176,7 @@ function refrescarDatos(){
   try{ refreshPacList(); }catch(e){}
   try{ refreshMedList(); }catch(e){}
   try{ if(typeof renderReg==='function') renderReg(); }catch(e){}
+  try{ if(typeof renderAud==='function' && $('auditoria') && $('auditoria').classList.contains('sel')) renderAud(); }catch(e){}
   try{ epsRefrescarDatalist(); }catch(e){}
   try{ if(can('config')){ renderUsr(); renderUsrList(); renderEps(); } }catch(e){}
 }
@@ -249,7 +250,7 @@ if($('formCambio')){
 }
 
 /* ---------- navegación entre vistas ---------- */
-const VIEW_PERM = { admision:'admision', registro:'registro', consulta:'consulta', config:'config' };
+const VIEW_PERM = { admision:'admision', registro:'registro', consulta:'consulta', config:'config', auditoria:'auditoria' };
 function goView(name){
   if(VIEW_PERM[name] && !can(VIEW_PERM[name])){ alert('No tienes permiso para acceder a este módulo.'); return; }
   if(name==='registro') regMostrarTipos();
@@ -257,6 +258,7 @@ function goView(name){
      otro módulo no debe quedar el documento, los filtros ni los resultados de
      la búsqueda anterior (evita ver datos de otro paciente por descuido). */
   if(name==='consulta'){ refreshMedList(); consultaReset(); }
+  if(name==='auditoria'){ try{ renderAud(); }catch(e){} }
   document.querySelectorAll('.view').forEach(v=> v.classList.toggle('sel', v.id===name));
   window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -2034,7 +2036,7 @@ function limInfoRefrescar(){
    RESPALDO · Exportar / Importar (traslado manual entre equipos)
    No es sincronización ni servidor: genera/lee un archivo JSON.
    ============================================================ */
-const BK_CLAVES = ['usuarios','admisiones','notas','ips','eps'];
+const BK_CLAVES = ['usuarios','admisiones','notas','ips','eps','auditoria'];
 
 function bkInfoTexto(){
   const u=store.get('usuarios',[]).length;
@@ -2494,3 +2496,272 @@ window.__refreshGate = function(){
   }catch(e){}
 };
 setTimeout(function(){ if(!window.__cloudWillBoot){ init(); } }, 0);
+
+/* ============================================================
+   MÓDULO · AUDITORÍA DE TURNOS DE ENFERMERÍA
+   Solo vigila los pacientes agregados y programados aquí (nunca
+   todos los pacientes del sistema). Cruza los días marcados en
+   el calendario con las notas de "Nota de enfermería" del
+   Registro Médico y pinta el semáforo del día:
+     verde  = completo (24 h: diurna + nocturna)
+     ámbar  = incompleto (24 h con una sola de las dos)
+     rojo   = faltante (ninguna evolución de enfermería)
+   ============================================================ */
+const AUD_ESQUEMAS = {
+  '24':{label:'24 horas', exige:2, texto:'Exige 2 notas por día: diurna y nocturna'},
+  '12':{label:'12 horas', exige:1, texto:'Exige 1 nota diurna por día'},
+  '8': {label:'8 horas',  exige:1, texto:'Exige 1 nota diurna por día'}
+};
+const AUD_ORDEN=['24','12','8'];   /* orden exacto del desplegable */
+const AUD_MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+let AUD_MES = {};    /* mes que se está viendo en el calendario de cada paciente */
+let AUD_DRAFT = {};  /* días marcados sin guardar, por paciente */
+
+function audLista(){ return store.get('auditoria', []); }
+function audGuardar(l){ store.set('auditoria', l); }
+function audMesActual(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function audDiaISO(y,m,d){ return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'); }
+
+/* turno de la nota: nocturno o diurno (las notas viejas sin turno se
+   acomodan solas en el día donde falte, para no inventar faltantes) */
+function audTurno(n){
+  const t=(n && n.turno ? String(n.turno) : '').toUpperCase();
+  if(!t) return 'sin';
+  if(/NOCTURN|NOCHE/.test(t)) return 'nocturno';
+  if(/DIURN|MANANA|MAÑANA|TARDE/.test(t)) return 'diurno';
+  /* el turno impreso empieza con la hora de inicio: 7:00 PM = nocturno,
+     7:00 AM = diurno (así no se confunde el turno de 12 h nocturno) */
+  const m=t.match(/(\d{1,2}):(\d{2})\s*([AP])\.?\s*M/);
+  if(m) return (m[3]==='P') ? 'nocturno' : 'diurno';
+  const h2=t.match(/(\d{1,2}):(\d{2})/);
+  if(h2){ const h=+h2[1]; return (h>=18 || h<6) ? 'nocturno' : 'diurno'; }
+  return 'sin';
+}
+function audNotasDia(doc, dia){
+  const d=(doc||'').trim();
+  return store.get('notas',[]).filter(n=> (n.doc||'').trim()===d && mismoTipo(n.tipo,'Nota de enfermería') && fechaSoloDia(n.fecha)===dia);
+}
+/* estado de un día programado */
+function audEstadoDia(a, dia){
+  const ns=audNotasDia(a.doc, dia);
+  let diu=0, noc=0, sin=0;
+  ns.forEach(n=>{ const t=audTurno(n); if(t==='nocturno') noc++; else if(t==='diurno') diu++; else sin++; });
+  if(sin){
+    if(a.esquema==='24'){ if(!diu && sin>0){ diu++; sin--; } if(!noc && sin>0){ noc++; sin--; } }
+    else if(!diu){ diu+=sin; sin=0; }
+  }
+  if(a.esquema==='24'){
+    if(diu && noc) return {c:'ok',   txt:'Completo: evolución diurna y nocturna' };
+    if(diu)        return {c:'warn', txt:'Incompleto: falta la evolución nocturna' };
+    if(noc)        return {c:'warn', txt:'Incompleto: falta la evolución diurna' };
+    return {c:'bad', txt:'Faltante: sin evolución de enfermería' };
+  }
+  if(diu) return {c:'ok',  txt:'Completo: evolución diurna registrada' };
+  if(noc) return {c:'bad', txt:'Faltante: solo hay evolución nocturna, falta la diurna' };
+  return {c:'bad', txt:'Faltante: sin evolución de enfermería' };
+}
+function audDias(a){
+  if(!AUD_DRAFT[a.id]) AUD_DRAFT[a.id]=new Set((a.dias||[]).slice());
+  return AUD_DRAFT[a.id];
+}
+function audResumen(a, dias){
+  let ok=0, warn=0, bad=0;
+  dias.forEach(d=>{ const st=audEstadoDia(a,d); if(st.c==='ok') ok++; else if(st.c==='warn') warn++; else bad++; });
+  return {total:dias.length, ok:ok, warn:warn, bad:bad};
+}
+
+/* ---------- tarjeta de cada paciente ---------- */
+function audCard(a){
+  const card=document.createElement('div'); card.className='audcard';
+
+  const top=document.createElement('div'); top.className='audtop';
+  const izq=document.createElement('div');
+  const nom=document.createElement('div'); nom.className='audnom'; nom.textContent=a.pac || '(sin nombre)';
+  const doc=document.createElement('div'); doc.className='auddoc';
+  doc.textContent='Documento '+(a.doc||'—')+(a.eps?(' · '+a.eps):'');
+  izq.appendChild(nom); izq.appendChild(doc); top.appendChild(izq);
+  const q=document.createElement('button'); q.type='button'; q.className='btn del mini'; q.textContent='Quitar';
+  q.title='Retirar al paciente de la auditoría';
+  q.addEventListener('click', ()=> audQuitar(a.id));
+  top.appendChild(q);
+  card.appendChild(top);
+
+  /* esquema de turno */
+  const ctrl=document.createElement('div'); ctrl.className='audctrl';
+  const lbl=document.createElement('span'); lbl.className='lbl'; lbl.textContent='Esquema de turno';
+  const sel=document.createElement('select');
+  AUD_ORDEN.forEach(k=>{
+    const o=document.createElement('option'); o.value=k; o.textContent=AUD_ESQUEMAS[k].label; sel.appendChild(o);
+  });
+  sel.value=AUD_ESQUEMAS[a.esquema] ? a.esquema : '12';
+  sel.addEventListener('change', ()=> audSetEsquema(a.id, sel.value));
+  ctrl.appendChild(lbl); ctrl.appendChild(sel);
+  card.appendChild(ctrl);
+  const tip=document.createElement('div'); tip.className='hint'; tip.style.margin='0';
+  tip.textContent=AUD_ESQUEMAS[sel.value] ? AUD_ESQUEMAS[sel.value].texto : '';
+  card.appendChild(tip);
+
+  /* calendario del mes */
+  const mes=AUD_MES[a.id] || audMesActual();
+  const py=+mes.split('-')[0], pm=+mes.split('-')[1];
+  const head=document.createElement('div'); head.className='audmes';
+  const bPre=document.createElement('button'); bPre.type='button'; bPre.className='audnav'; bPre.textContent='‹'; bPre.title='Mes anterior';
+  bPre.addEventListener('click', ()=> audMoverMes(a.id, py, pm, -1));
+  const tit=document.createElement('b'); tit.textContent=(AUD_MESES[pm-1]||'')+' '+py;
+  const bSig=document.createElement('button'); bSig.type='button'; bSig.className='audnav'; bSig.textContent='›'; bSig.title='Mes siguiente';
+  bSig.addEventListener('click', ()=> audMoverMes(a.id, py, pm, 1));
+  head.appendChild(bPre); head.appendChild(tit); head.appendChild(bSig);
+  card.appendChild(head);
+
+  const cal=document.createElement('div'); cal.className='audcal';
+  ['L','M','M','J','V','S','D'].forEach(d=>{ const w=document.createElement('div'); w.className='dw'; w.textContent=d; cal.appendChild(w); });
+  const primer=new Date(py, pm-1, 1);
+  const huecos=(primer.getDay()+6)%7;                 /* lunes como primer día */
+  const totalDias=new Date(py, pm, 0).getDate();
+  const hoy=new Date(); const hoyIso=audDiaISO(hoy.getFullYear(), hoy.getMonth()+1, hoy.getDate());
+  for(let i=0;i<huecos;i++){ const e=document.createElement('button'); e.type='button'; e.className='d off'; e.tabIndex=-1; cal.appendChild(e); }
+  const set=audDias(a);
+  for(let d=1; d<=totalDias; d++){
+    const iso=audDiaISO(py,pm,d);
+    const b=document.createElement('button'); b.type='button'; b.className='d'; b.textContent=String(d);
+    if(iso===hoyIso) b.classList.add('today');
+    if(set.has(iso)){
+      const st=audEstadoDia(a, iso);
+      b.classList.add(st.c);
+      b.title=d+'/'+pm+'/'+py+' · '+st.txt+'\nClic para quitar este día.';
+    }else{
+      b.title=d+'/'+pm+'/'+py+' · No programado\nClic para programar este día.';
+    }
+    b.addEventListener('click', ()=>{
+      if(set.has(iso)) set.delete(iso); else set.add(iso);
+      renderAud();
+    });
+    cal.appendChild(b);
+  }
+  card.appendChild(cal);
+
+  /* resumen y acciones */
+  const dias=Array.from(set).sort();
+  const r=audResumen(a, dias);
+  const sum=document.createElement('div'); sum.className='audsum';
+  const s1=document.createElement('span'); s1.textContent='Días programados: '+r.total; sum.appendChild(s1);
+  const s2=document.createElement('span'); s2.className = r.ok ? 'c-ok' : ''; s2.textContent='Completos: '+r.ok; sum.appendChild(s2);
+  if(r.warn){ const s3=document.createElement('span'); s3.className='c-warn'; s3.textContent='Incompletos: '+r.warn; sum.appendChild(s3); }
+  const s4=document.createElement('span'); s4.className = r.bad ? 'c-bad' : ''; s4.textContent='Faltantes: '+r.bad; sum.appendChild(s4);
+  card.appendChild(sum);
+
+  const pie=document.createElement('div'); pie.className='actions'; pie.style.marginTop='10px';
+  const bG=document.createElement('button'); bG.type='button'; bG.className='btn mini'; bG.textContent='Guardar programación';
+  bG.addEventListener('click', ()=> audGuardarProgramacion(a.id));
+  pie.appendChild(bG);
+  const guardados=(a.dias||[]).slice().sort().join(',');
+  if(guardados!==dias.join(',')){
+    const av=document.createElement('span'); av.className='auddirty'; av.textContent='Cambios sin guardar';
+    pie.appendChild(av);
+  }
+  card.appendChild(pie);
+  return card;
+}
+
+function audMoverMes(id, y, m, delta){
+  let ny=y, nm=m+delta;
+  if(nm<1){ nm=12; ny--; } if(nm>12){ nm=1; ny++; }
+  AUD_MES[id]=ny+'-'+String(nm).padStart(2,'0');
+  renderAud();
+}
+function audSetEsquema(id, val){
+  const l=audLista(); const a=l.find(x=>x.id===id); if(!a) return;
+  a.esquema = AUD_ESQUEMAS[val] ? val : '12';
+  a.actualizadoEl=new Date().toISOString();
+  audGuardar(l);
+  flash($('audMsg'),'Esquema del paciente actualizado a '+AUD_ESQUEMAS[a.esquema].label+'.','ok');
+  renderAud();
+}
+function audGuardarProgramacion(id){
+  const l=audLista(); const a=l.find(x=>x.id===id); if(!a) return;
+  const set=audDias(a);
+  a.dias=Array.from(set).sort();
+  a.actualizadoEl=new Date().toISOString();
+  a.actualizadoPor=(CURRENT&&CURRENT.usuario)||'';
+  audGuardar(l);
+  renderAud();
+  flash($('audMsg'),'Programación guardada: '+a.dias.length+' día(s) para '+(a.pac||a.doc)+'.','ok');
+}
+function audQuitar(id){
+  const a=audLista().find(x=>x.id===id); if(!a) return;
+  if(!confirm('¿Retirar a '+(a.pac||a.doc)+' de la auditoría?\n\nSe borra su programación de días. Las notas del Registro Médico no se tocan.')) return;
+  audGuardar(audLista().filter(x=>x.id!==id));
+  delete AUD_DRAFT[id]; delete AUD_MES[id];
+  renderAud();
+  flash($('audMsg'),'Paciente retirado de la auditoría.','ok');
+}
+
+function renderAud(){
+  const box=$('audLista'); if(!box) return;
+  const lista=audLista();
+  const cnt=$('audCount');
+  if(cnt) cnt.textContent = lista.length + (lista.length===1 ? ' paciente' : ' pacientes');
+  box.innerHTML='';
+  if(!lista.length){
+    const v=document.createElement('div'); v.className='audempty';
+    v.textContent='Aún no hay pacientes en auditoría. Use «+ Agregar paciente a auditoría» y elija solo los que requieren control de turnos.';
+    box.appendChild(v); return;
+  }
+  lista.forEach(a=> box.appendChild(audCard(a)));
+}
+
+/* ---------- agregar paciente (buscador) ---------- */
+function audAbrirAgregar(){
+  if(!$('ovAudPac')) return;
+  $('ovAudPac').hidden=false;
+  $('audBuscarPac').value=''; $('audSugPac').hidden=true; $('audSugPac').innerHTML='';
+  flash($('audPacMsg'),'');
+  setTimeout(()=>{ try{ $('audBuscarPac').focus(); }catch(e){} }, 60);
+}
+function audCerrarAgregar(){ if($('ovAudPac')) $('ovAudPac').hidden=true; }
+function audBuscarPacientes(){
+  const box=$('audSugPac'); if(!box) return;
+  const q=normalizaTxt($('audBuscarPac').value.trim());
+  if(!q){ box.hidden=true; box.innerHTML=''; flash($('audPacMsg'),'Escriba el nombre o el número de documento del paciente.','err'); return; }
+  const res=pacientesBuscables().filter(p=> normalizaTxt(p.nombre).indexOf(q)>=0 || normalizaTxt(p.doc).indexOf(q)>=0);
+  res.sort((x,y)=> (x.doc.toLowerCase()===q?0:1)-(y.doc.toLowerCase()===q?0:1));
+  box.innerHTML='';
+  if(!res.length){
+    box.hidden=true; flash($('audPacMsg'),'No se encontraron pacientes con ese nombre o documento.','err'); return;
+  }
+  const tb=document.createElement('table');
+  const th=document.createElement('thead'); const htr=document.createElement('tr');
+  ['Paciente','Documento','EPS'].forEach(t=>{ const c=document.createElement('th'); c.textContent=t; htr.appendChild(c); });
+  th.appendChild(htr); tb.appendChild(th);
+  const tbody=document.createElement('tbody');
+  res.slice(0,80).forEach(p=>{
+    const tr=document.createElement('tr');
+    tr.appendChild(td(p.nombre||''));
+    tr.appendChild(td(p.doc||''));
+    tr.appendChild(td(p.eps||''));
+    tr.addEventListener('click', ()=> audAgregarPac(p));
+    tbody.appendChild(tr);
+  });
+  tb.appendChild(tbody); box.appendChild(tb); box.hidden=false;
+  flash($('audPacMsg'), res.length+(res.length===1?' coincidencia':' coincidencias')+'. Haga clic en el paciente para agregarlo.','ok');
+}
+function audAgregarPac(p){
+  const doc=((p && p.doc)||'').trim(); if(!doc) return;
+  if(audLista().some(x=> (x.doc||'').trim()===doc)){
+    flash($('audPacMsg'),'Ese paciente ya está en la auditoría.','err'); return;
+  }
+  const l=audLista();
+  l.push({ id:uid(), doc:doc, pac:(p && p.nombre)||'', eps:(p && p.eps)||'', esquema:'12', dias:[],
+           creadoEl:new Date().toISOString(), creadoPor:(CURRENT&&CURRENT.usuario)||'' });
+  audGuardar(l);
+  audCerrarAgregar(); renderAud();
+  flash($('audMsg'),'Paciente agregado. Elija el esquema, marque los días y guarde la programación.','ok');
+}
+
+/* ---------- enlaces del módulo ---------- */
+if($('audAgregar')) $('audAgregar').addEventListener('click', audAbrirAgregar);
+if($('audPacX')) $('audPacX').addEventListener('click', audCerrarAgregar);
+if($('audBuscarBtn')) $('audBuscarBtn').addEventListener('click', audBuscarPacientes);
+if($('audBuscarPac')) $('audBuscarPac').addEventListener('keydown', (e)=>{
+  if(e.key==='Enter'){ e.preventDefault(); audBuscarPacientes(); }
+});

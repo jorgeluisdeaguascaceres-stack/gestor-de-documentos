@@ -20,7 +20,7 @@
   };
 
   // Datos que se comparten entre dispositivos
-  var SYNC_KEYS = ['usuarios','admisiones','notas','ips','eps'];
+  var SYNC_KEYS = ['usuarios','admisiones','notas','ips','eps','auditoria'];
 
   var $ = function(id){ return document.getElementById(id); };
   var sb = null;          // cliente supabase

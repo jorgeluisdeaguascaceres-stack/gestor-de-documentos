@@ -108,6 +108,16 @@
         <span class="modtitle">Configuraciones</span>
         <span class="moddesc">Usuarios, control de acceso y parámetros del sistema.</span>
       </button>
+
+      <button class="modcard" data-view="auditoria" type="button">
+        <span class="tag">ACTIVO</span>
+        <span class="modicon">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z"/><path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 12l2 2 4-4"/><path d="M9 18h6"/></svg>
+        </span>
+        <span class="modtitle">Auditoría</span>
+        <span class="moddesc">Control y semaforización de turnos de enfermería en pacientes seleccionados.</span>
+      </button>
     </div>
   </section>
   <!-- ===================== ADMISIÓN ===================== -->
@@ -485,6 +495,87 @@
       </div>
     </div>
   </section>
+
+  <!-- ===================== AUDITORÍA ===================== -->
+  <style>
+    #auditoria .audlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(350px,1fr));gap:16px;margin-top:14px}
+    #auditoria .audcard{border:1px solid #e3eaf1;border-radius:14px;padding:14px 16px;background:#fff;box-shadow:0 6px 18px rgba(16,42,67,.05)}
+    #auditoria .audtop{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    #auditoria .audnom{font-weight:800;font-size:15px;color:#16304a;line-height:1.25}
+    #auditoria .auddoc{font-size:12px;color:#5b6b7c;margin-top:2px}
+    #auditoria .audctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 4px}
+    #auditoria .audctrl span.lbl{font-size:12px;font-weight:800;color:#35506b}
+    #auditoria .audctrl select{padding:7px 9px;font-size:12.5px;border-radius:9px;border:1px solid #d7dfe7;background:#fff;color:#16304a;max-width:190px}
+    #auditoria .audmes{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0 6px}
+    #auditoria .audmes b{font-size:13px;letter-spacing:.3px;color:#16304a;text-transform:capitalize}
+    #auditoria .audnav{border:1px solid #d7dfe7;background:#fff;border-radius:9px;width:30px;height:27px;cursor:pointer;font-weight:800;color:#35506b;line-height:1}
+    #auditoria .audnav:hover{border-color:#0b7fa6}
+    #auditoria .audcal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+    #auditoria .audcal .dw{font-size:10.5px;font-weight:800;color:#7d90a3;text-align:center;padding:2px 0}
+    #auditoria .audcal .d{border:1px solid #e6ecf2;background:#f8fafc;border-radius:8px;height:31px;font-size:12px;font-weight:700;color:#5b6b7c;cursor:pointer;padding:0}
+    #auditoria .audcal .d:hover{border-color:#0b7fa6}
+    #auditoria .audcal .d.off{visibility:hidden;border:0;background:transparent}
+    #auditoria .audcal .d.ok,#auditoria .audcal .d.warn,#auditoria .audcal .d.bad{color:#fff}
+    #auditoria .audcal .d.ok{background:#1e9e63;border-color:#1e9e63}
+    #auditoria .audcal .d.warn{background:#e5a400;border-color:#e5a400}
+    #auditoria .audcal .d.bad{background:#d64545;border-color:#d64545}
+    #auditoria .audcal .d.today{outline:2px solid #7fb6d4;outline-offset:1px}
+    #auditoria .audsum{display:flex;gap:8px;flex-wrap:wrap;margin-top:11px;font-size:12px;font-weight:700;color:#35506b}
+    #auditoria .audsum span{background:#f1f5f9;border:1px solid #e3eaf1;border-radius:999px;padding:3px 9px}
+    #auditoria .audsum .c-ok{background:#e7f6ee;border-color:#bfe6d2;color:#126b45}
+    #auditoria .audsum .c-warn{background:#fff6dc;border-color:#f0dda1;color:#8a5a00}
+    #auditoria .audsum .c-bad{background:#fdeceb;border-color:#f3c9c5;color:#b3261e}
+    #auditoria .audleg{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#5b6b7c;margin-top:6px}
+    #auditoria .audleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
+    #auditoria .audempty{border:1px dashed #d7dfe7;border-radius:14px;padding:24px;text-align:center;color:#5b6b7c;font-size:13.5px;margin-top:14px}
+    #auditoria .audsug{max-height:280px;overflow:auto;margin-top:12px}
+    #auditoria .audsug tr{cursor:pointer}
+    #auditoria .audsug tr:hover{background:#f2f8fc}
+    #auditoria .auddirty{font-size:11.5px;color:#8a5a00;font-weight:700}
+  </style>
+  <section id="auditoria" class="view">
+    <div class="viewhead">
+      <button class="back" data-view="home" type="button">← Inicio</button>
+      <h2>Auditoría de turnos</h2>
+      <span class="crumb">Módulo · Semaforización de enfermería</span>
+    </div>
+
+    <div class="panel">
+      <div class="ptop">
+        <h3>Pacientes en auditoría</h3>
+        <span class="count" id="audCount">0 pacientes</span>
+      </div>
+      <div class="hint">Solo se vigilan los pacientes que usted agregue y programe aquí. El semáforo se calcula cruzando los días marcados con las notas de <b>Nota de enfermería</b> del Registro Médico.</div>
+      <div class="actions">
+        <button class="btn" id="audAgregar" type="button">+ Agregar paciente a auditoría</button>
+        <span class="msg" id="audMsg"></span>
+      </div>
+      <div class="audleg">
+        <span><i style="background:#1e9e63"></i>Completo</span>
+        <span><i style="background:#e5a400"></i>Incompleto (falta la diurna o la nocturna)</span>
+        <span><i style="background:#d64545"></i>Faltante (sin evolución)</span>
+        <span><i style="background:#f8fafc;border:1px solid #e6ecf2"></i>Día no programado</span>
+      </div>
+      <div class="audlist" id="audLista"></div>
+    </div>
+  </section>
+
+  <!-- ============ MODAL · AGREGAR PACIENTE A AUDITORÍA ============ -->
+  <div class="overlay" id="ovAudPac" hidden>
+    <div class="modal">
+      <div class="mtop"><h3>Agregar paciente a auditoría</h3><button class="mx" id="audPacX" type="button">✕</button></div>
+      <div class="grid">
+        <div class="wide"><label>Nombre o número de documento</label>
+          <input id="audBuscarPac" placeholder="Ej. 1234567890 o Pérez" autocomplete="off">
+          <span class="hint">Busque y haga clic en el paciente. Solo los que agregue aquí aparecerán en la auditoría.</span></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="audBuscarBtn" type="button">Buscar</button>
+        <span class="msg" id="audPacMsg"></span>
+      </div>
+      <div class="tablebox audsug" id="audSugPac" hidden></div>
+    </div>
+  </div>
 
   <!-- ===================== MODAL NUEVA NOTA ===================== -->
   <div class="overlay" id="ovNota" hidden>
