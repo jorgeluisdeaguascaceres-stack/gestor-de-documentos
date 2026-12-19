@@ -898,11 +898,19 @@ const HC_NORMALES = {
   if(all) all.addEventListener('click', ()=>{ Object.keys(HC_NORMALES).forEach(id=>{ const el=$(id); if(el && !el.value.trim()) el.value=HC_NORMALES[id]; }); });
 })();
 const esHC = (tipo)=> tipo==='Historia clínica';
+/* el turno/horario es propio de la evolución de enfermería */
+const esEnf = (tipo)=> tipo==='Evolución de enfermería';
+function turnoToggle(tipo){
+  const box=$('ntTurnoBox'); if(!box) return;
+  box.hidden = !esEnf(tipo);
+  if(!esEnf(tipo) && $('ntTurno')) $('ntTurno').value='';
+}
 function hcToggle(tipo){
   const on=esHC(tipo);
   const hc=$('ntHC'), simple=$('ntSimpleBox');
   if(hc) hc.hidden=!on;
   if(simple) simple.hidden=on;
+  turnoToggle(tipo);
   const modal=$('ovNota')&&$('ovNota').querySelector('.modal');
   if(modal) modal.classList.toggle('hc', on);
 }
@@ -1044,6 +1052,7 @@ function abrirNota(id, ro){
     $('notaTit').textContent=(soloLectura?'Ver ':'Editar ')+(n.tipo||'nota').toLowerCase();
     $('ntTipo').value=n.tipo; $('ntPac').value=n.pac||'—'; $('ntDoc').value=n.doc||'';
     $('ntMed').value=n.medico||''; $('ntTexto').value=n.texto||''; $('ntFecha').value=isoToLocalInput(n.fecha);
+    if($('ntTurno')) $('ntTurno').value=n.turno||'';
     hcToggle(n.tipo); if(esHC(n.tipo)) hcFill(n.hc);
     $('notaGuardar').textContent='Actualizar nota';
   } else {
@@ -1052,6 +1061,7 @@ function abrirNota(id, ro){
     $('notaTit').textContent='Nueva '+(regTipo||'nota').toLowerCase();
     $('ntTipo').value=regTipo; $('ntPac').value=regPac.nombre||'—'; $('ntDoc').value=regPac.doc;
     $('ntMed').value=(CURRENT&&(CURRENT.nombre||CURRENT.usuario))||''; $('ntTexto').value=''; $('ntFecha').value=isoToLocalInput();
+    if($('ntTurno')) $('ntTurno').value='';   /* por defecto: No aplica / Visita puntual */
     hcToggle(regTipo);
     $('notaGuardar').textContent='Guardar nota';
   }
@@ -1060,7 +1070,7 @@ function abrirNota(id, ro){
 }
 /* bloquea/desbloquea el formulario para el modo solo lectura (sin permiso de creación) */
 function aplicarSoloLectura(ro){
-  const editables=['ntMed','ntTexto','ntFecha'].concat(HC_FIELDS);
+  const editables=['ntMed','ntTexto','ntFecha','ntTurno'].concat(HC_FIELDS);
   editables.forEach(id=>{ const el=$(id); if(el) el.disabled=!!ro; });
   document.querySelectorAll('#formNota .normbtn, #formNota .normall').forEach(b=> b.disabled=!!ro);
   document.querySelectorAll('#hcOrdenesWrap .hcOrden, #hcOrdenesWrap .hcOrdenQuitar').forEach(el=> el.disabled=!!ro);
@@ -1120,12 +1130,17 @@ $('formNota').addEventListener('submit', (e)=>{
     if(!n){ cerrarNota(); renderReg(); return; }
     n.medico=$('ntMed').value.trim(); n.texto=texto; n.fecha=localInputToIso($('ntFecha').value);
     if(esHC(tipo)) n.hc=hc; else delete n.hc;
+    /* turno de enfermería: se guarda el texto tal como se imprime en el PDF */
+    n.turno = esEnf(tipo) ? (($('ntTurno')&&$('ntTurno').value)||'') : '';
+    if(!n.turno) delete n.turno;
     n.editadoPor=(CURRENT&&CURRENT.usuario)||''; n.editadoEl=new Date().toISOString();
     store.set('notas',l);
   } else {
     const prof=CURRENT||{};
     const nota={ id:uid(), fecha:localInputToIso($('ntFecha').value), creadoEl:new Date().toISOString(), tipo:tipo, pac:$('ntPac').value.trim(), doc:$('ntDoc').value.trim(), medico:$('ntMed').value.trim(), especialidad:prof.especialidad||'', registro:prof.registro||'', firma:prof.firma||'', texto, creadoPor:(CURRENT&&CURRENT.usuario)||'' };
     if(esHC(tipo)) nota.hc=hc;
+    const turno = esEnf(tipo) ? (($('ntTurno')&&$('ntTurno').value)||'') : '';
+    if(turno) nota.turno=turno;
     const l=store.get('notas',[]); l.push(nota); store.set('notas',l);
   }
   cerrarNota(); renderReg();
@@ -1245,6 +1260,16 @@ function consultaVer(){ reporteConsulta('ver'); }
    modo, lo ABRE para vista previa en una pestana nueva ('ver') o lo DESCARGA
    ('descargar'). Cada registro queda firmado y sellado por su profesional
    (auxiliar, medico o terapeuta). */
+/* Título del encabezado según lo que se exporta: si todos los registros son del
+   mismo servicio, el título lo nombra; si vienen mezclados, el genérico. */
+function tituloReporteServicios(lista){
+  const tipos=Array.from(new Set((lista||[]).map(n=>((n&&n.tipo)||'').trim()).filter(Boolean)));
+  if(tipos.length!==1) return 'Reporte de servicios clínicos domiciliarios';
+  const t=tipos[0];
+  if(t==='Historia clínica')          return 'Reporte de historia clínica domiciliaria';
+  if(t==='Evolución de enfermería')   return 'Reporte de evolución de enfermería domiciliario';
+  return 'Reporte de '+t+' domiciliario';
+}
 function reporteConsulta(modo, solo){
   /* solo = un registro concreto: se genera el MISMO PDF pero con esa única
      nota (lo usa el clic en la píldora del servicio). Sin 'solo' se exporta
@@ -1260,7 +1285,7 @@ function reporteConsulta(modo, solo){
      (desde la admision) que la historia clinica. La firma unica del pie se
      omite (sinFirma) porque cada registro lleva SU propia firma y sello. */
   const synth={ doc:doc, pac:nombre, fecha:new Date().toISOString(), medico:(med||''), firma:'' };
-  const { d } = construirDoc(synth, 'Reporte de servicios clínicos domiciliarios', (ctx)=>{
+  const { d } = construirDoc(synth, tituloReporteServicios(lista), (ctx)=>{
     if(solo){
       /* vista de UNA nota: en vez de los filtros de la búsqueda se indica el
          servicio exacto que se está abriendo */
@@ -1283,8 +1308,12 @@ function reporteConsulta(modo, solo){
          es la que se envia a la EPS para el cobro. El resto de notas
          conservan el resumen de texto. */
       if(esHC(n.tipo)){ cuerpoHistoria(ctx, n.hc||{}); }
-      /* el texto de la nota va en su propia línea, debajo de "Contenido:" */
-      else { ctx.campo('Contenido', (n.texto&&n.texto.trim())?n.texto:'(sin contenido)', {salto:true}); }
+      else {
+        /* turno de enfermería (si se registró): en negrilla sobre el contenido */
+        if(n.turno) ctx.negrita(n.turno);
+        /* el texto de la nota va en su propia línea, debajo de "Contenido:" */
+        ctx.campo('Contenido', (n.texto&&n.texto.trim())?n.texto:'(sin contenido)', {salto:true});
+      }
       /* firma + sello del profesional que firmo ESTE registro */
       ctx.firma(n);
     });
@@ -1371,6 +1400,15 @@ function construirDoc(note, titulo, drawBody, opts){
       d.text(ln, ml+4+(i===0?labW:0), y); y+=12;
     });
     y+=2;
+  }
+
+  /* línea completa en negrilla, sin etiqueta (p. ej. el turno de enfermería) */
+  function negrita(txt){
+    const t=(txt==null?'':String(txt)).trim();
+    if(!t) return;
+    nl(14);
+    d.setFont('helvetica','bold'); d.setFontSize(9.5); d.setTextColor(INK[0],INK[1],INK[2]);
+    d.text(t, ml+4, y); y+=14;
   }
 
   /* ---------- encabezado (membrete de TODOS los PDF) ---------- */
@@ -1522,7 +1560,7 @@ function construirDoc(note, titulo, drawBody, opts){
   }
 
   /* ---------- cuerpo ---------- */
-  drawBody({ band, campo, firma: firmaBloque });
+  drawBody({ band, campo, negrita, firma: firmaBloque });
 
   /* ---------- firma del profesional (pie) ---------- */
   if(!opts.sinFirma){

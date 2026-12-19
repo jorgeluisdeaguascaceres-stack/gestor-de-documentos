@@ -497,6 +497,15 @@
           <div><label>Documento</label><input id="ntDoc" readonly></div>
           <div><label>Médico / profesional</label><input id="ntMed" readonly title="Se registra automáticamente con el profesional que inició sesión y no se puede cambiar." placeholder="Dr(a). ..."></div>
           <div><label class="req">Fecha y hora de la nota</label><input id="ntFecha" class="dtpick" type="text" readonly autocomplete="off" placeholder="año-mes-día hora:min"><span class="hint">Se llena con la hora actual. Puede cambiarla para registrar una nota de días anteriores.</span></div>
+          <!-- Turno de enfermería: solo aparece en la Evolución de enfermería.
+               El valor guardado es el texto que se imprime en el PDF. -->
+          <div id="ntTurnoBox" hidden><label>Turno / Horario</label><select id="ntTurno">
+            <option value="">No aplica / Visita puntual</option>
+            <option value="TURNO 12 HORAS DE 7:00 AM A 7:00 PM">Turno 12 horas diurno</option>
+            <option value="TURNO 12 HORAS DE 7:00 PM A 7:00 AM">Turno 12 horas nocturno</option>
+            <option value="TURNO 8 HORAS DE 7:00 AM A 3:00 PM">Turno 8 horas diurno</option>
+            <option value="TURNO 6 HORAS DE 7:00 AM A 1:00 PM">Turno 6 horas diurno</option>
+          </select><span class="hint">Si la atención cubre un turno completo, se imprime en el PDF sobre el contenido de la nota.</span></div>
           <div class="wide" id="ntSimpleBox"><label class="req">Contenido de la nota</label><textarea id="ntTexto" rows="6" placeholder="S: ... O: ... A: ... P: ..."></textarea><span class="hint">Mínimo 30 caracteres: describa el estado del paciente, los hallazgos y las acciones realizadas.</span></div>
         </div>
 
