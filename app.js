@@ -158,6 +158,7 @@ function entrar(u){
   $('userName').textContent = u.usuario;
   $('userRole').textContent = (ROLES[u.rol]||u.rol).toUpperCase();
   aplicarPermisos();
+  try{ notasAutoCerrar(); }catch(e){}
   renderAdm(); loadIps(); refreshPacList(); regMostrarTipos(); refreshMedList();
   epsRefrescarDatalist();
   if(can('config')){ renderUsr(); renderCrear(); renderUsrList(); renderEps(); segInfo(); }
@@ -584,6 +585,7 @@ let regPac  = null;          /* {nombre, doc} paciente resuelto */
 let regMesSel = null;        /* mes elegido en el filtro: 'AAAA-MM' o 'todos' */
 let editNotaId = null;       /* id de la nota en edición (modal) */
 let soloLectura = false;     /* true cuando se abre una nota en modo ver (sin permiso de crear) */
+let finalizarPendiente = false; /* true cuando el usuario pulsó "Finalizar" y hay que cerrar la nota al guardar */
 
 /* índice de pacientes a partir de admisiones (y notas previas) */
 function indicePacientes(){
@@ -810,8 +812,61 @@ const MESES_F=['enero','febrero','marzo','abril','mayo','junio','julio','agosto'
 function mesKey(iso){ const d=new Date(iso); if(isNaN(d)) return ''; return d.getFullYear()+'-'+(d.getMonth()<9?'0':'')+(d.getMonth()+1); }
 function mesLabel(key){ const p=String(key).split('-'); const mi=(+p[1])-1; return (MESES_F[mi]||'')+' '+p[0]; }
 
+/* ============================================================
+   CIERRE E INALTERABILIDAD DE LAS NOTAS
+   - "Finalizar" cierra la nota en el acto (confirmación previa).
+   - Si pasan 12 horas desde su creación (o desde la última reapertura),
+     la nota se cierra sola, sin temporizadores ni avisos en pantalla.
+   - Una nota cerrada no se puede editar ni eliminar: solo Ver.
+   - El Usuario Maestro y el Administrador pueden reabrirla ("Desbloquear")
+     para una corrección autorizada; al reabrirla cuentan otras 12 horas.
+   ============================================================ */
+const NOTA_HORAS_ABIERTA = 12;
+function puedeReabrirNota(){
+  const r = (CURRENT && CURRENT.rol) || '';
+  return r==='maestro' || r==='admin';
+}
+/* momento desde el que cuentan las 12 horas: la creación o la última reapertura */
+function notaBaseTiempo(n){
+  return (n && (n.reabiertaEl || n.creadoEl || n.fecha)) || '';
+}
+function notaLimiteCierre(n){
+  const t = Date.parse(notaBaseTiempo(n));
+  return isNaN(t) ? 0 : (t + NOTA_HORAS_ABIERTA*60*60*1000);
+}
+function notaCerrada(n){
+  if(!n) return false;
+  if(n.estado==='cerrada') return true;
+  const lim = notaLimiteCierre(n);
+  return lim>0 && Date.now() >= lim;
+}
+/* guarda el cierre automático de las notas que ya cumplieron 12 horas (silencioso) */
+function notasAutoCerrar(){
+  const l=store.get('notas',[]); let cambios=0;
+  const ahora=new Date().toISOString();
+  l.forEach(n=>{
+    if(n.estado!=='cerrada' && notaCerrada(n)){
+      n.estado='cerrada'; n.cerradoEl=ahora; n.cerradoAuto=true; cambios++;
+    }
+  });
+  if(cambios) store.set('notas', l);
+  return cambios;
+}
+/* reapertura autorizada (Maestro / Administrador) */
+function reabrirNota(id){
+  if(!puedeReabrirNota()){ flash($('regMsg'),'Solo el Usuario Maestro o el Administrador pueden reabrir una nota cerrada.','err'); return; }
+  const l=store.get('notas',[]); const n=l.find(x=>x.id===id); if(!n) return;
+  if(!confirm('¿Reabrir esta nota cerrada?\n\nVolverá a poder editarse durante las próximas '+NOTA_HORAS_ABIERTA+' horas y quedará registrado quién la reabrió.')) return;
+  n.estado='abierta'; n.reabiertaEl=new Date().toISOString(); n.reabiertaPor=(CURRENT&&CURRENT.usuario)||'';
+  delete n.cerradoEl; delete n.cerradoAuto;
+  store.set('notas', l);
+  renderReg();
+  flash($('regMsg'),'Nota reabierta. Podrá editarla durante las próximas '+NOTA_HORAS_ABIERTA+' horas.','ok');
+}
+
 function renderReg(){
   const tb=$('regTb'); if(!tb) return; tb.innerHTML='';
+  notasAutoCerrar();
   const selMes=$('regMes');
   let todas=[];
   if(regPac){ todas=store.get('notas',[]).filter(n=> (n.doc||'').trim()===regPac.doc && mismoTipo(n.tipo, regTipo)); }
@@ -851,13 +906,22 @@ function renderReg(){
     const tt=document.createElement('td'); const p=document.createElement('span'); p.className='pill cy'; p.textContent=tipoNombre(n.tipo); tt.appendChild(p); tr.appendChild(tt);
     tr.appendChild(td(n.medico));
     const acc=document.createElement('td'); acc.className='right';
+    const cerrada = notaCerrada(n);
     /* Editar: con permiso 'editar' puede editar cualquier nota; sin ese permiso, solo el autor puede editar la suya */
     const esAutor = (n.creadoPor||'') === ((CURRENT&&CURRENT.usuario)||'');
     const puede = can('editar') || esAutor;
     let primero=true;
     const sep=(el)=>{ if(!primero) el.style.marginLeft='6px'; primero=false; acc.appendChild(el); };
-    /* Editar: solo si el perfil puede crear/editar este tipo */
-    if(puede){
+    /* nota cerrada: etiqueta que lo advierte y solo queda "Ver" */
+    if(cerrada){
+      const bb=document.createElement('span');
+      bb.textContent='🔒 Cerrada';
+      bb.title='Nota cerrada: no se puede editar ni eliminar. Solo lectura.';
+      bb.style.cssText='display:inline-block;font-size:11.5px;font-weight:700;color:#5b6b7c;background:#edf1f5;border:1px solid #d7dfe7;border-radius:999px;padding:3px 9px;margin-right:6px;vertical-align:middle';
+      acc.appendChild(bb);
+    }
+    /* Editar: solo si el perfil puede crear/editar este tipo y la nota sigue abierta */
+    if(puede && !cerrada){
       const be=document.createElement('button'); be.className='btn ghost mini'; be.textContent='Editar';
       be.addEventListener('click', ()=> abrirNota(n.id));
       sep(be);
@@ -872,9 +936,19 @@ function renderReg(){
       bp.addEventListener('click', ()=> historiaClinicaPDF(n.id));
       sep(bp);
     }
-    if(can('eliminar')){
+    /* reapertura: solo Maestro / Administrador, y solo en notas cerradas */
+    if(cerrada && puedeReabrirNota()){
+      const bu=document.createElement('button'); bu.className='btn ghost mini'; bu.textContent='Desbloquear';
+      bu.title='Reabrir la nota para una corrección autorizada';
+      bu.addEventListener('click', ()=> reabrirNota(n.id));
+      sep(bu);
+    }
+    if(can('eliminar') && !cerrada){
       const bd=document.createElement('button'); bd.className='btn del mini'; bd.textContent='Eliminar';
-      bd.addEventListener('click', ()=>{ if(confirm('¿Eliminar esta nota?')){ store.set('notas', store.get('notas',[]).filter(x=>x.id!==n.id)); renderReg(); } });
+      bd.addEventListener('click', ()=>{
+        if(notaCerrada(n)){ flash($('regMsg'),'La nota está cerrada: no se puede eliminar. Desbloquéela primero si es imprescindible.','err'); return; }
+        if(confirm('¿Eliminar esta nota?')){ store.set('notas', store.get('notas',[]).filter(x=>x.id!==n.id)); renderReg(); }
+      });
       sep(bd);
     }
     tr.appendChild(acc); tb.appendChild(tr);
@@ -1056,6 +1130,11 @@ function abrirNota(id, ro){
   inicializarCatalogos();
   if(editNotaId){
     const n=store.get('notas',[]).find(x=>x.id===editNotaId); if(!n){ return; }
+    /* nota cerrada: se abre SIEMPRE en solo lectura; para corregir hay que desbloquearla */
+    if(notaCerrada(n) && !soloLectura){
+      soloLectura = true;
+      flash($('ntMsg'),'Esta nota está cerrada: solo se puede consultar. Para corregirla, un usuario maestro o administrador debe desbloquearla.','warn');
+    }
     $('notaTit').textContent=(soloLectura?'Ver ':'Editar ')+(tipoNombre(n.tipo)||'nota').toLowerCase();
     $('ntTipo').value=tipoNombre(n.tipo); $('ntPac').value=n.pac||'—'; $('ntDoc').value=n.doc||'';
     $('ntMed').value=n.medico||''; $('ntTexto').value=n.texto||''; $('ntFecha').value=isoToLocalInput(n.fecha);
@@ -1082,20 +1161,32 @@ function aplicarSoloLectura(ro){
   document.querySelectorAll('#formNota .normbtn, #formNota .normall').forEach(b=> b.disabled=!!ro);
   document.querySelectorAll('#hcOrdenesWrap .hcOrden, #hcOrdenesWrap .hcOrdenQuitar').forEach(el=> el.disabled=!!ro);
   const g=$('notaGuardar'); if(g) g.hidden=!!ro;
+  const fz=$('notaFinalizar'); if(fz) fz.hidden=!!ro;
   const c=$('notaCancel'); if(c) c.textContent = ro?'Cerrar':'Cancelar';
 }
-function cerrarNota(){ $('ovNota').hidden=true; editNotaId=null; soloLectura=false; }
+function cerrarNota(){ $('ovNota').hidden=true; editNotaId=null; soloLectura=false; finalizarPendiente=false; }
 $('regNueva').addEventListener('click', ()=> abrirNota());
 $('notaX').addEventListener('click', cerrarNota);
 $('notaCancel').addEventListener('click', cerrarNota);
+/* Finalizar: guarda y deja la nota CERRADA (con confirmación previa) */
+if($('notaFinalizar')) $('notaFinalizar').addEventListener('click', ()=>{
+  if(soloLectura) return;
+  if(!confirm('¿Finalizar y cerrar esta nota?\n\nDespués de cerrarla ya no se podrá editar ni eliminar. Solo un usuario maestro o administrador podría reabrirla.')) return;
+  finalizarPendiente = true;
+  const f=$('formNota');
+  if(f.requestSubmit) f.requestSubmit();
+  else f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));
+});
 $('formNota').addEventListener('submit', (e)=>{
   e.preventDefault();
+  const cerrar = finalizarPendiente; finalizarPendiente=false;
   const tipo=tipoNombre($('ntTipo').value);   /* unifica el nombre anterior */
   if(soloLectura){ cerrarNota(); return; }
   if(editNotaId){
     /* Editar: con permiso 'editar' cualquier nota; sin ese permiso, solo el autor puede editar la suya */
     const _l=store.get('notas',[]); const _n=_l.find(x=>x.id===editNotaId);
     const _esAutor = _n && ((_n.creadoPor||'')===((CURRENT&&CURRENT.usuario)||''));
+    if(notaCerrada(_n)){ flash($('ntMsg'),'Esta nota está cerrada: no se puede modificar. Solo un usuario maestro o administrador puede reabrirla.','err'); return; }
     if(!(can('editar')||_esAutor)){ flash($('ntMsg'),'Solo el autor de la nota o un usuario con permiso de edición puede modificarla.','err'); return; }
   } else {
     if(!puedeCrear(tipo)){ flash($('ntMsg'),'No tiene permiso para crear este tipo de nota.','err'); return; }
@@ -1135,12 +1226,16 @@ $('formNota').addEventListener('submit', (e)=>{
   if(editNotaId){
     const l=store.get('notas',[]); const n=l.find(x=>x.id===editNotaId);
     if(!n){ cerrarNota(); renderReg(); return; }
+    if(notaCerrada(n)){ flash($('ntMsg'),'Esta nota está cerrada: no se puede modificar.','err'); return; }
     n.medico=$('ntMed').value.trim(); n.texto=texto; n.fecha=localInputToIso($('ntFecha').value);
     if(esHC(tipo)) n.hc=hc; else delete n.hc;
     /* turno de enfermería: se guarda el texto tal como se imprime en el PDF */
     n.turno = esEnf(tipo) ? (($('ntTurno')&&$('ntTurno').value)||'') : '';
     if(!n.turno) delete n.turno;
     n.editadoPor=(CURRENT&&CURRENT.usuario)||''; n.editadoEl=new Date().toISOString();
+    /* Guardar deja la nota abierta; Finalizar la cierra */
+    if(cerrar){ n.estado='cerrada'; n.cerradoEl=new Date().toISOString(); n.cerradoPor=(CURRENT&&CURRENT.usuario)||''; delete n.cerradoAuto; }
+    else if(n.estado!=='cerrada'){ n.estado='abierta'; }
     store.set('notas',l);
   } else {
     const prof=CURRENT||{};
@@ -1148,9 +1243,13 @@ $('formNota').addEventListener('submit', (e)=>{
     if(esHC(tipo)) nota.hc=hc;
     const turno = esEnf(tipo) ? (($('ntTurno')&&$('ntTurno').value)||'') : '';
     if(turno) nota.turno=turno;
+    /* Guardar la deja abierta; Finalizar la deja cerrada desde el inicio */
+    if(cerrar){ nota.estado='cerrada'; nota.cerradoEl=new Date().toISOString(); nota.cerradoPor=(CURRENT&&CURRENT.usuario)||''; }
+    else nota.estado='abierta';
     const l=store.get('notas',[]); l.push(nota); store.set('notas',l);
   }
   cerrarNota(); renderReg();
+  flash($('regMsg'), cerrar?'Nota finalizada y cerrada. Ya no puede editarse.':'Nota guardada. Queda abierta para correcciones.','ok');
 });
 
 /* ============================================================
