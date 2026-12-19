@@ -15,6 +15,25 @@
   #ovAtn .tablebox th, #ovAtn .tablebox td{padding:8px 6px;font-size:12px}
   #ovAtn .tablebox td.right{white-space:normal}
 }
+
+/* ===== Admisión · versión compacta (solo esta vista) =====
+   Mismos colores, tipografía y bordes; solo se reduce el aire vertical para
+   que el formulario completo quepa en pantalla sin bajar hasta los botones. */
+#admision .viewhead{margin:2px 0 12px}
+#admision .panel{padding:14px 18px 15px}
+#admision .panel > h3{margin:0 0 8px}
+#admision .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px}
+#admision h4.sechc{margin:9px 0 1px;padding-bottom:3px;font-size:11px}
+#admision label{font-size:11.5px;margin-bottom:2px}
+#admision input,#admision select{height:32px;padding:5px 9px;font-size:13px;border-radius:9px}
+#admision .span2{grid-column:span 2}
+#admision .actions{margin-top:10px}
+#admision .actions .btn{padding:9px 18px;font-size:13.5px}
+@media(max-width:1120px){#admision .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){
+  #admision .grid{grid-template-columns:1fr}
+  #admision .span2{grid-column:1/-1}
+}
 </style>
 </head>
 <body>
@@ -100,45 +119,42 @@
     </div>
     <div class="panel">
       <h3>Datos del paciente e ingreso</h3>
-      <form id="formAdm" autocomplete="off">
+      <form id="formAdm" autocomplete="off" novalidate>
         <h4 class="sechc">Paciente</h4>
         <div class="grid">
-          <div><label>Tipo de documento</label>
-            <select id="admTipoDoc"><option>CC</option><option>TI</option><option>RC</option><option>CE</option><option>PA</option><option>NUIP</option></select></div>
-          <div><label class="req">Número de documento</label><input id="admDoc" inputmode="numeric" placeholder="1234567890"></div>
-          <div><label class="req">Primer nombre</label><input id="admN1" placeholder="Nombre"></div>
+          <div><label class="req">Tipo de documento</label>
+            <select id="admTipoDoc" required><option>CC</option><option>TI</option><option>RC</option><option>CE</option><option>PA</option><option>NUIP</option></select></div>
+          <div><label class="req">Número de documento</label><input id="admDoc" inputmode="numeric" placeholder="1234567890" required></div>
+          <div><label class="req">Primer nombre</label><input id="admN1" placeholder="Nombre" required></div>
           <div><label>Segundo nombre</label><input id="admN2"></div>
-          <div><label class="req">Primer apellido</label><input id="admA1" placeholder="Apellido"></div>
+          <div><label class="req">Primer apellido</label><input id="admA1" placeholder="Apellido" required></div>
           <div><label>Segundo apellido</label><input id="admA2"></div>
-          <div><label>Fecha de nacimiento</label><input id="admNac" type="date"></div>
-          <div><label>Sexo</label><select id="admSexo"><option value="">—</option><option>Femenino</option><option>Masculino</option><option>Otro</option></select></div>
-          <div><label>Teléfono</label><input id="admTel" inputmode="tel"></div>
-          <div><label>EPS / Aseguradora</label><input id="admEps" list="epsListDL" placeholder="Nueva EPS, Sanitas..."><datalist id="epsListDL"></datalist></div>
-          <div><label>Régimen</label><select id="admReg"><option>Contributivo</option><option>Subsidiado</option><option>Particular</option><option>Especial</option></select></div>
+          <div><label class="req">Fecha de nacimiento</label><input id="admNac" type="date" required></div>
+          <div><label class="req">Sexo</label><select id="admSexo" required><option value="">—</option><option>Femenino</option><option>Masculino</option><option>Otro</option></select></div>
+          <div><label class="req">Teléfono</label><input id="admTel" inputmode="tel" required></div>
+          <div><label class="req">EPS / Aseguradora</label><input id="admEps" list="epsListDL" placeholder="Nueva EPS, Sanitas..." required><datalist id="epsListDL"></datalist></div>
+          <div><label class="req">Régimen</label><select id="admReg" required><option>Contributivo</option><option>Subsidiado</option><option>Particular</option><option>Especial</option></select></div>
+          <div><label>Observaciones</label><input id="admObs" placeholder="Opcional"></div>
         </div>
-        <div id="admDupWarn" hidden style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#8a5a00;background:#fff6e5;border:1px solid #e8c98a;border-radius:10px;padding:10px 12px"></div>
+        <div id="admDupWarn" hidden style="margin:8px 0 0;font-size:12.5px;line-height:1.45;color:#8a5a00;background:#fff6e5;border:1px solid #e8c98a;border-radius:9px;padding:8px 10px"></div>
 
         <h4 class="sechc">Ingreso</h4>
         <div class="grid">
           <div><label>Tipo de ingreso</label>
             <select id="admIng"><option selected>Atención domiciliaria</option></select></div>
           <div><label>Fecha y hora de ingreso</label><input id="admFecha" class="dtpick" type="text" readonly autocomplete="off" placeholder="año-mes-día hora:min"></div>
-          <div class="wide"><label>Diagnóstico de ingreso (CIE-10)</label><input id="admDx" list="cie10DL" autocomplete="off" placeholder="Ej. J00 - Rinofaringitis"></div>
+          <div class="span2"><label class="req">Diagnóstico de ingreso (CIE-10)</label><input id="admDx" list="cie10DL" autocomplete="off" placeholder="Ej. J00 - Rinofaringitis" required></div>
         </div>
 
-        <h4 class="sechc">Ubicación geográfica <span class="hcsep">· georreferenciación</span></h4>
+        <h4 class="sechc">Ubicación geográfica y acompañante</h4>
         <div class="grid">
-          <div><label>País</label>
-            <select id="admPais"><option selected>Colombia</option></select></div>
-          <div><label>Departamento</label><select id="admDepto"></select></div>
-          <div><label>Municipio</label><select id="admMunicipio"></select></div>
-          <div><label>Barrio</label><input id="admBarrio" placeholder="Barrio o vereda"></div>
-          <div class="wide"><label>Dirección</label><input id="admDir" placeholder="Calle 10 # 5-20, Mz 3 Casa 12"></div>
-        </div>
-
-        <h4 class="sechc">Acompañante / cuidador</h4>
-        <div class="grid">
-          <div class="wide"><label>Nombre del acompañante</label><input id="admAcompNombre" placeholder="Nombre y apellido del acompañante o cuidador"></div>
+          <div><label class="req">País</label>
+            <select id="admPais" required><option selected>Colombia</option></select></div>
+          <div><label class="req">Departamento</label><select id="admDepto" required></select></div>
+          <div><label class="req">Municipio</label><select id="admMunicipio" required></select></div>
+          <div><label class="req">Barrio</label><input id="admBarrio" placeholder="Barrio o vereda" required></div>
+          <div><label class="req">Dirección</label><input id="admDir" placeholder="Calle 10 # 5-20" required></div>
+          <div><label>Nombre del acompañante</label><input id="admAcompNombre" placeholder="Opcional"></div>
           <div><label>Parentesco</label>
             <select id="admAcompParentesco">
               <option value="">—</option>
@@ -149,12 +165,7 @@
               <option>Cuidador</option>
               <option>Otro</option>
             </select></div>
-          <div><label>Teléfono del acompañante</label><input id="admAcompTel" inputmode="tel" placeholder="300 000 0000"></div>
-        </div>
-
-        <h4 class="sechc">Observaciones</h4>
-        <div class="grid">
-          <div class="wide"><textarea id="admObs" rows="3" placeholder="Observaciones de la admisión (opcional)"></textarea></div>
+          <div><label>Teléfono del acompañante</label><input id="admAcompTel" inputmode="tel" placeholder="Opcional"></div>
         </div>
 
         <div class="actions">
@@ -698,6 +709,60 @@
 </div>
 <script src="jspdf.umd.min.js"></script>
 <script src="catalogos.js"></script>
+<script>
+/* ---- Admisión: campos obligatorios (solo esta vista) ----
+   Corre ANTES del guardado de app.js (fase de captura): si falta algún dato
+   indispensable, no deja guardar y muestra una alerta con la lista exacta.
+   Los opcionales (segundo nombre/apellido, acompañante, observaciones) no
+   bloquean. Los campos obligatorios van marcados con * rojo en la etiqueta. */
+(function(){
+  var form=document.getElementById('formAdm');
+  if(!form) return;
+  var OBLIGATORIOS=[
+    ['admTipoDoc','Tipo de documento'],
+    ['admDoc','Número de documento'],
+    ['admN1','Primer nombre'],
+    ['admA1','Primer apellido'],
+    ['admNac','Fecha de nacimiento'],
+    ['admSexo','Sexo'],
+    ['admTel','Teléfono'],
+    ['admEps','EPS / Aseguradora'],
+    ['admReg','Régimen'],
+    ['admDx','Diagnóstico de ingreso (CIE-10)'],
+    ['admPais','País'],
+    ['admDepto','Departamento'],
+    ['admMunicipio','Municipio'],
+    ['admBarrio','Barrio'],
+    ['admDir','Dirección']
+  ];
+  function val(el){ return el ? String(el.value||'').trim() : ''; }
+  form.addEventListener('submit', function(ev){
+    var faltan=[], primero=null;
+    OBLIGATORIOS.forEach(function(par){
+      var el=document.getElementById(par[0]);
+      var ok=!!val(el);
+      if(el) el.classList.toggle('bad', !ok);
+      if(!ok){ faltan.push(par[1]); if(!primero) primero=el; }
+    });
+    if(faltan.length){
+      ev.preventDefault();
+      ev.stopImmediatePropagation();   /* no deja llegar al guardado */
+      alert('Faltan datos obligatorios de la admisión:\n\n• '+faltan.join('\n• ')+'\n\nComplete los campos marcados con * (rojo) para poder guardar.');
+      if(primero){
+        try{ primero.scrollIntoView({behavior:'smooth',block:'center'}); primero.focus({preventScroll:true}); }
+        catch(e){ try{ primero.focus(); }catch(_){} }
+      }
+    }
+  }, true);
+  /* al corregir un campo se le quita la marca roja */
+  ['input','change'].forEach(function(t){
+    form.addEventListener(t, function(ev){
+      var el=ev.target;
+      if(el && el.classList && el.classList.contains('bad')) el.classList.remove('bad');
+    }, true);
+  });
+})();
+</script>
 <script src="app.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="nube.js"></script>
