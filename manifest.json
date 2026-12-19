@@ -1,9 +1,10 @@
 {
-  "name": "NEXUSMED - Sanasalud IPS",
-  "short_name": "NEXUSMED",
+  "name": "Sanasalud IPS",
+  "short_name": "Sanasalud IPS",
   "description": "Plataforma clínica de Sanasalud IPS: admisión, registro médico y consulta.",
   "lang": "es",
   "dir": "ltr",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
