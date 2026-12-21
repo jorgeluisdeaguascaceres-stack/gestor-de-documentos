@@ -126,6 +126,17 @@ function puedeCrear(tipo){
   const k = TIPO_KEY[tipo]; if(!k) return false;
   return !!(CURRENT && CURRENT.perms && CURRENT.perms.crear && CURRENT.perms.crear[k]);
 }
+/* ===== PRIVACIDAD: el AUXILIAR solo ve sus propias notas ===== */
+function esAuxiliar(){ return !!(CURRENT && CURRENT.rol==='auxiliar'); }
+function esMiNota(n){
+  if(!CURRENT) return false;
+  if(!esAuxiliar()) return true;                       /* los demás roles no cambian */
+  return (n && (n.creadoPor||'')===CURRENT.usuario);
+}
+function notasVisibles(){
+  const l=store.get('notas',[]);
+  return esAuxiliar() ? l.filter(esMiNota) : l;
+}
 /* el maestro SIEMPRE tiene todos los permisos; a los demás se les completan las llaves faltantes
    conservando lo que el maestro ya les concedió */
 function permsCompletos(rol, base){
@@ -593,7 +604,7 @@ let finalizarPendiente = false; /* true cuando el usuario pulsó "Finalizar" y h
 function indicePacientes(){
   const map=new Map();
   store.get('admisiones',[]).forEach(a=>{ const doc=(a.doc||'').trim(); const nom=nombrePaciente(a); if(doc && !map.has(doc)) map.set(doc,nom); });
-  store.get('notas',[]).forEach(n=>{ const doc=(n.doc||'').trim(); if(doc && !map.has(doc)) map.set(doc,n.pac||''); });
+  notasVisibles().forEach(n=>{ const doc=(n.doc||'').trim(); if(doc && !map.has(doc)) map.set(doc,n.pac||''); });
   return map;
 }
 /* llena el datalist con "Nombre (documento)" */
@@ -651,7 +662,7 @@ function pacientesBuscables(){
       map.set(doc, { doc:doc, nombre:nombrePaciente(a), eps:a.eps||'', activa:act });
     }
   });
-  store.get('notas',[]).forEach(n=>{
+  notasVisibles().forEach(n=>{
     const doc=(n.doc||'').trim(); if(!doc || map.has(doc)) return;
     map.set(doc, { doc:doc, nombre:n.pac||'', eps:'', activa:false });
   });
@@ -796,11 +807,11 @@ function quitarPacienteActual(){
   if(!can('eliminar')){ flash($('regMsg'),'No tienes permiso para eliminar.','err'); return; }
   const doc=regPac.doc;
   const nAdm=store.get('admisiones',[]).filter(x=>(x.doc||'').trim()===doc).length;
-  const nNot=store.get('notas',[]).filter(x=>(x.doc||'').trim()===doc).length;
+  const nNot=store.get('notas',[]).filter(x=>(x.doc||'').trim()===doc && esMiNota(x)).length;
   const ok=confirm('¿Quitar al paciente con documento '+doc+'?\n\nSe eliminarán su admisión y TODAS sus notas de todos los tipos.\n\nAdmisiones: '+nAdm+'\nNotas: '+nNot+'\n\nEsta acción no se puede deshacer.');
   if(!ok) return;
   store.set('admisiones', store.get('admisiones',[]).filter(x=>(x.doc||'').trim()!==doc));
-  store.set('notas', store.get('notas',[]).filter(x=>(x.doc||'').trim()!==doc));
+  store.set('notas', store.get('notas',[]).filter(x=> (x.doc||'').trim()!==doc || !esMiNota(x)));
   regPac=null; $('regBuscar').value=''; $('regPacNom').value=''; $('regPacDoc').value='';
   $('regNueva').disabled=true; actualizarBotonQuitarPac();
   regOcultarSugerencias();
@@ -871,7 +882,7 @@ function renderReg(){
   notasAutoCerrar();
   const selMes=$('regMes');
   let todas=[];
-  if(regPac){ todas=store.get('notas',[]).filter(n=> (n.doc||'').trim()===regPac.doc && mismoTipo(n.tipo, regTipo)); }
+  if(regPac){ todas=notasVisibles().filter(n=> (n.doc||'').trim()===regPac.doc && mismoTipo(n.tipo, regTipo)); }
   todas.sort((a,b)=> (b.fecha||'').localeCompare(a.fecha||''));
 
   /* meses con notas (más reciente primero) */
@@ -948,6 +959,7 @@ function renderReg(){
     if(can('eliminar') && !cerrada){
       const bd=document.createElement('button'); bd.className='btn del mini'; bd.textContent='Eliminar';
       bd.addEventListener('click', ()=>{
+        if(!esMiNota(n)){ flash($('regMsg'),'Solo puede eliminar las notas creadas por usted.','err'); return; }
         if(notaCerrada(n)){ flash($('regMsg'),'La nota está cerrada: no se puede eliminar. Desbloquéela primero si es imprescindible.','err'); return; }
         if(confirm('¿Eliminar esta nota?')){ store.set('notas', store.get('notas',[]).filter(x=>x.id!==n.id)); renderReg(); }
       });
@@ -1132,6 +1144,7 @@ function abrirNota(id, ro){
   inicializarCatalogos();
   if(editNotaId){
     const n=store.get('notas',[]).find(x=>x.id===editNotaId); if(!n){ return; }
+    if(!esMiNota(n)){ flash($('ntMsg'),'Esta nota pertenece a otro usuario: no puede consultarla ni editarla.','err'); return; }
     /* nota cerrada: se abre SIEMPRE en solo lectura; para corregir hay que desbloquearla */
     if(notaCerrada(n) && !soloLectura){
       soloLectura = true;
@@ -1187,6 +1200,7 @@ $('formNota').addEventListener('submit', (e)=>{
   if(editNotaId){
     /* Editar: con permiso 'editar' cualquier nota; sin ese permiso, solo el autor puede editar la suya */
     const _l=store.get('notas',[]); const _n=_l.find(x=>x.id===editNotaId);
+    if(_n && !esMiNota(_n)){ flash($('ntMsg'),'Solo puede editar las notas creadas por usted.','err'); return; }
     const _esAutor = _n && ((_n.creadoPor||'')===((CURRENT&&CURRENT.usuario)||''));
     if(notaCerrada(_n)){ flash($('ntMsg'),'Esta nota está cerrada: no se puede modificar. Solo un usuario maestro o administrador puede reabrirla.','err'); return; }
     if(!(can('editar')||_esAutor)){ flash($('ntMsg'),'Solo el autor de la nota o un usuario con permiso de edición puede modificarla.','err'); return; }
@@ -1228,6 +1242,7 @@ $('formNota').addEventListener('submit', (e)=>{
   if(editNotaId){
     const l=store.get('notas',[]); const n=l.find(x=>x.id===editNotaId);
     if(!n){ cerrarNota(); renderReg(); return; }
+    if(!esMiNota(n)){ flash($('ntMsg'),'Solo puede editar las notas creadas por usted.','err'); return; }
     if(notaCerrada(n)){ flash($('ntMsg'),'Esta nota está cerrada: no se puede modificar.','err'); return; }
     n.medico=$('ntMed').value.trim(); n.texto=texto; n.fecha=localInputToIso($('ntFecha').value);
     if(esHC(tipo)) n.hc=hc; else delete n.hc;
@@ -1275,7 +1290,7 @@ function consultaFiltrar(){
   const med=$('csMed')?$('csMed').value:'';
   const d1=$('csD1').value, d2=$('csD2').value;
   if(!doc){ flash($('csMsg'),'Indica el número de documento del paciente.','err'); return null; }
-  let lista=store.get('notas',[]).filter(n=> (n.doc||'').trim()===doc);
+  let lista=notasVisibles().filter(n=> (n.doc||'').trim()===doc);
   if(serv) lista=lista.filter(n=> mismoTipo(n.tipo, serv));
   if(med) lista=lista.filter(n=> (n.medico||'').trim()===med);
   if(d1) lista=lista.filter(n=> fechaSoloDia(n.fecha) >= d1);
@@ -1288,7 +1303,7 @@ function refreshMedList(){
   const sel=$('csMed'); if(!sel) return;
   const prev=sel.value;
   const set=new Set();
-  store.get('notas',[]).forEach(n=>{ const m=(n.medico||'').trim(); if(m) set.add(m); });
+  notasVisibles().forEach(n=>{ const m=(n.medico||'').trim(); if(m) set.add(m); });
   const nombres=Array.from(set).sort((a,b)=> a.localeCompare(b));
   sel.innerHTML='';
   const o0=document.createElement('option'); o0.value=''; o0.textContent='Todos los profesionales'; sel.appendChild(o0);
@@ -1778,6 +1793,7 @@ function extrasDeNota(hc){
 function historiaClinicaPDF(id){
   const n=store.get('notas',[]).find(x=>x.id===id);
   if(!n){ return; }
+  if(!esMiNota(n)){ return; }
   if(!(window.jspdf && window.jspdf.jsPDF)){ flash($('regMsg'),'No se pudo cargar el generador de PDF.','err'); return; }
   const hc=n.hc||{};
   generarHistoria(n);
@@ -1808,6 +1824,7 @@ function prevTarjeta(titulo, nombre, note, llenar){
 function hcPreview(id){
   const n=store.get('notas',[]).find(x=>x.id===id);
   if(!n){ return; }
+  if(!esMiNota(n)){ return; }
   const hc=n.hc||{};
   const a=admisionPorDoc(n.doc)||{};
   const nombre=n.pac || nombrePaciente(a) || '—';
@@ -2049,6 +2066,7 @@ function bkRefrescar(){ const el=$('bkInfo'); if(el) el.textContent=bkInfoTexto(
 function exportarRespaldo(){
   const datos={};
   BK_CLAVES.forEach(k=>{ datos[k]=store.get(k, Array.isArray(store.get(k,null))?[]:null); });
+  if(esAuxiliar()){ delete datos.notas; }   /* el auxiliar no exporta notas ajenas */
   const paquete={ app:'NEXUSMED', tipo:'respaldo', version:1, generadoEl:new Date().toISOString(), datos:datos };
   const texto=JSON.stringify(paquete, null, 2);
   const blob=new Blob([texto], {type:'application/json'});
@@ -2539,7 +2557,7 @@ function audTurno(n){
 }
 function audNotasDia(doc, dia){
   const d=(doc||'').trim();
-  return store.get('notas',[]).filter(n=> (n.doc||'').trim()===d && mismoTipo(n.tipo,'Nota de enfermería') && fechaSoloDia(n.fecha)===dia);
+  return notasVisibles().filter(n=> (n.doc||'').trim()===d && mismoTipo(n.tipo,'Nota de enfermería') && fechaSoloDia(n.fecha)===dia);
 }
 /* estado de un día programado */
 function audEstadoDia(a, dia){
