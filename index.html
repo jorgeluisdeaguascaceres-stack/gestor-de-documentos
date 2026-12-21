@@ -3,21 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sanasalud IPS</title>
+<title>NEXUSMED · Plataforma Clínica</title>
 
-<!-- ===== PWA: iconos reales para PC y celular =====
-     Los PNG estan en la MISMA carpeta que este index.html (icon-192.png e
-     icon-512.png). Rutas relativas: sirven en la raiz o en un subdirectorio. -->
-<link rel="manifest" href="./manifest.json?v=2" />
-<meta name="theme-color" content="#0284c7" />
-<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=2" />
-<link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png?v=2" />
-<link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png?v=2" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="default" />
-<meta name="apple-mobile-web-app-title" content="Sanasalud IPS" />
-<meta name="application-name" content="Sanasalud IPS" />
+<!-- ===== PWA: instalar en el celular (Android / iPhone) ===== -->
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0284c7">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="NEXUSMED">
+<meta name="application-name" content="NEXUSMED">
 
 <link rel="stylesheet" href="styles.css">
 <style>
@@ -114,6 +111,16 @@
         <span class="moddesc">Buscar servicios por documento y rango de fechas, y exportar en PDF.</span>
       </button>
 
+      <button class="modcard" data-view="auditoria" type="button">
+        <span class="tag">ACTIVO</span>
+        <span class="modicon">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z"/><path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 12l2 2 4-4"/><path d="M9 18h6"/></svg>
+        </span>
+        <span class="modtitle">Auditoría</span>
+        <span class="moddesc">Control y semaforización de turnos de enfermería en pacientes seleccionados.</span>
+      </button>
+
       <button class="modcard" data-view="config" type="button">
         <span class="tag">ACTIVO</span>
         <span class="modicon">
@@ -124,15 +131,6 @@
         <span class="moddesc">Usuarios, control de acceso y parámetros del sistema.</span>
       </button>
 
-      <button class="modcard" data-view="auditoria" type="button">
-        <span class="tag">ACTIVO</span>
-        <span class="modicon">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z"/><path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 12l2 2 4-4"/><path d="M9 18h6"/></svg>
-        </span>
-        <span class="modtitle">Auditoría</span>
-        <span class="moddesc">Control y semaforización de turnos de enfermería en pacientes seleccionados.</span>
-      </button>
     </div>
   </section>
   <!-- ===================== ADMISIÓN ===================== -->
