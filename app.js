@@ -263,6 +263,8 @@ if($('formCambio')){
 /* ---------- navegación entre vistas ---------- */
 const VIEW_PERM = { admision:'admision', registro:'registro', consulta:'consulta', config:'config', auditoria:'auditoria' };
 function goView(name){
+  /* el catálogo CIE-10 se trae solo cuando se va a usar (deja rápido el inicio) */
+  try{ if(name==='admision' || name==='registro') cargarCIE10(); }catch(e){}
   if(VIEW_PERM[name] && !can(VIEW_PERM[name])){ alert('No tienes permiso para acceder a este módulo.'); return; }
   if(name==='registro') regMostrarTipos();
   /* Consulta clínica entra SIEMPRE en limpio: al llegar desde Inicio o desde
@@ -493,11 +495,17 @@ function datosAdmForm(){
   };
 }
 
-/* ---------- CIE-10 vigente: catálogo completo y validación del diagnóstico ----------
-   El diagnóstico de ingreso SOLO se acepta si su código existe en el catálogo
-   CIE-10 cargado (tabla oficial de referencia). Si no está, no deja guardar. */
+/* ---------- CIE-10 vigente: catálogo y validación del diagnóstico ----------
+   El catálogo completo (14.400 códigos) va en un archivo aparte (cie10.js) y se
+   carga SOLO cuando se necesita: al entrar a Admisión/Registro o al tocar el
+   campo del diagnóstico. Antes se armaban 14.000 opciones al iniciar y eso era
+   lo que ponía lento el sistema. */
+const CIE10_ARCHIVO = 'cie10.js';
+let CIE10_ESTADO = 'inicial';        /* inicial | cargando | listo | error */
+let CIE10_ESPERA = [];
 let CIE10_MAPA = null;
 let CIE10_POR_NOMBRE = null;
+let CIE10_FILAS = null;
 
 function cie10Mapa(){
   if(CIE10_MAPA) return CIE10_MAPA;
@@ -518,48 +526,94 @@ function cie10Nombres(){
   cie10Mapa().forEach((desc,cod)=>{ const k=cie10Norm(desc); if(k && !CIE10_POR_NOMBRE.has(k)) CIE10_POR_NOMBRE.set(k,cod); });
   return CIE10_POR_NOMBRE;
 }
+function cie10Filas(){
+  if(CIE10_FILAS) return CIE10_FILAS;
+  CIE10_FILAS = [];
+  cie10Mapa().forEach((d,c)=> CIE10_FILAS.push({ c:c, d:d, n:cie10Norm(d) }));
+  CIE10_FILAS.sort((a,b)=> a.c<b.c ? -1 : (a.c>b.c ? 1 : 0));
+  return CIE10_FILAS;
+}
+/* arma los indices en un rato libre para que el primer tecleo no espere */
+function cie10Preparar(){
+  const f=()=>{ try{ cie10Filas(); cie10Nombres(); }catch(e){} };
+  if(window.requestIdleCallback){ try{ requestIdleCallback(f, {timeout:2000}); return; }catch(e){} }
+  setTimeout(f, 80);
+}
+/* carga el catálogo completo una sola vez (no bloquea: se avisa por callback) */
+function cargarCIE10(cb){
+  if(typeof cb==='function') CIE10_ESPERA.push(cb);
+  if(CIE10_ESTADO==='listo' || CIE10_ESTADO==='cargando' || CIE10_ESTADO==='error'){ cie10CorrerEspera(); return; }
+  CIE10_ESTADO='cargando';
+  const sc=document.createElement('script');
+  sc.src=CIE10_ARCHIVO; sc.async=true;
+  sc.onload=function(){
+    if(Array.isArray(window.CIE10_COMPLETO) && window.CIE10_COMPLETO.length){
+      const base=Array.isArray(window.CIE10) ? window.CIE10 : [];
+      const vistos=new Set(base.map(x=>x[0]));
+      const extra=[];
+      window.CIE10_COMPLETO.forEach(it=>{
+        if(it && it[0] && it[1] && !vistos.has(it[0])){ extra.push(it); vistos.add(it[0]); }
+      });
+      window.CIE10 = base.concat(extra);
+      window.CIE10_COMPLETO = null;          /* libera memoria */
+      CIE10_MAPA=null; CIE10_POR_NOMBRE=null; CIE10_FILAS=null;
+      CIE10_ESTADO='listo';
+      cie10Preparar();
+    }else{
+      CIE10_ESTADO='error';
+    }
+    cie10CorrerEspera();
+  };
+  sc.onerror=function(){ CIE10_ESTADO='error'; cie10CorrerEspera(); };
+  document.head.appendChild(sc);
+}
+function cie10CorrerEspera(){
+  const lista=CIE10_ESPERA; CIE10_ESPERA=[];
+  lista.forEach(f=>{ try{ f(); }catch(e){} });
+  try{ cie10Pintar(); }catch(e){}
+}
 /* saca el código exacto de lo escrito: "I69.3", "i693", "I693 - Secuelas..." */
 function cie10Codigo(txt){
   const bruto=String(txt||'').trim();
   if(!bruto) return '';
-  let token=bruto.split(/\s+-\s+|\s+/)[0];                      /* primera palabra */
+  let token=bruto.split(/\s+-\s+|\s+/)[0];
   token=token.toUpperCase().replace(/[.:;,]+$/,'').replace(/[.\s]/g,'');
-  if(!/^[A-Z]\d{2}[0-9X]?$/.test(token)) return '';             /* 3 o 4 caracteres exactos */
-  if(token.length===3) token+='X';                              /* formato de 4 caracteres (Colombia) */
+  if(!/^[A-Z]\d{2}[0-9X]?$/.test(token)) return '';
+  if(token.length===3) token+='X';
   return token;
 }
-/* resuelve lo escrito: ok / vacio / ambiguo / no */
+/* resuelve lo escrito: ok / vacio / ambiguo / no / sin-catalogo */
 function cie10Resolver(txt){
   const v=String(txt||'').trim();
-  if(!v) return {estado:'vacio'};
+  if(!v) return { estado:'vacio' };
   const mapa=cie10Mapa();
-  if(!mapa.size) return {estado:'ok', cod:'', desc:''};
+  if(!mapa.size) return { estado:'sin-catalogo' };
   const cod=cie10Codigo(v);
-  if(cod && mapa.has(cod)) return {estado:'ok', cod, desc:mapa.get(cod)};
+  if(cod && mapa.has(cod)) return { estado:'ok', cod, desc:mapa.get(cod) };
   const k=cie10Norm(v), idx=cie10Nombres();
   if(k){
-    if(idx.has(k)){ const c=idx.get(k); return {estado:'ok', cod:c, desc:mapa.get(c)}; }
+    if(idx.has(k)){ const c=idx.get(k); return { estado:'ok', cod:c, desc:mapa.get(c) }; }
     const hits=[], gener=[];
     idx.forEach((c,nom)=>{
       if(nom.indexOf(k)!==0) return;
       hits.push(c);
-      if(/^\s*[\(,]/.test(nom.slice(k.length))) gener.push(c);   /* "…(primaria)", "…, no especificada" */
+      if(/^\s*[\(,]/.test(nom.slice(k.length))) gener.push(c);
     });
-    if(hits.length===1) return {estado:'ok', cod:hits[0], desc:mapa.get(hits[0])};
-    if(gener.length===1) return {estado:'ok', cod:gener[0], desc:mapa.get(gener[0])};
-    if(hits.length>1) return {estado:'ambiguo', cods:hits.slice(0,4)};
+    if(hits.length===1) return { estado:'ok', cod:hits[0], desc:mapa.get(hits[0]) };
+    if(gener.length===1) return { estado:'ok', cod:gener[0], desc:mapa.get(gener[0]) };
+    if(hits.length>1) return { estado:'ambiguo', cods:hits.slice(0,4) };
   }
-  return {estado:'no'};
-}
-function cie10Existe(txt){
-  return cie10Resolver(txt).estado==='ok';
+  return { estado:'no' };
 }
 function cie10Hint(el){
   if(!el) return null;
-  let h=$('admDxHint');
+  const id='hint_'+el.id;
+  let h=$(id);
   if(!h){
-    h=document.createElement('div'); h.id='admDxHint';
-    h.style.cssText='margin-top:4px;font-size:11.5px;line-height:1.35;display:none';
+    h=document.createElement('div'); h.id=id;
+    /* altura fija: así el aviso nunca mueve los botones (antes el botón se
+       corría justo antes del clic y el primer clic no hacía nada) */
+    h.style.cssText='margin-top:3px;font-size:11.5px;line-height:1.3;height:30px;overflow:hidden';
     if(el.parentNode) el.parentNode.appendChild(h);
   }
   return h;
@@ -568,35 +622,135 @@ function cie10Hint(el){
 function cie10Pintar(){
   const el=$('admDx'); if(!el) return;
   const h=cie10Hint(el); if(!h) return;
-  const r=cie10Resolver(el.value);
+  const v=String(el.value||'').trim();
+  if(!v){ h.textContent=''; return; }
   const mapa=cie10Mapa();
-  if(r.estado==='vacio' || !mapa.size){ h.style.display='none'; h.textContent=''; return; }
-  h.style.display='block';
-  if(r.estado==='ok'){
-    h.style.color='#0b7fa6'; h.textContent='✓ '+(r.cod ? r.cod+' — '+r.desc : '');
+  if(!mapa.size){
+    h.style.color=(CIE10_ESTADO==='error')?'#c0392b':'#5b6b7c';
+    h.textContent=(CIE10_ESTADO==='error')?'No se pudo cargar la lista CIE-10 (falta el archivo cie10.js).':'';
+    return;
+  }
+  const c=cie10Codigo(v);
+  if(c && mapa.has(c)){
+    h.style.color='#0b7fa6'; h.textContent='✓ '+c+' — '+mapa.get(c);
     el.classList.remove('bad');
-  }else if(r.estado==='ambiguo'){
-    h.style.color='#8a5a00';
-    h.textContent='Hay varios CIE-10 con ese nombre: '+r.cods.map(c=>c+' — '+mapa.get(c)).join('  /  ')+'. Escriba el código exacto.';
+  }else if(c){
+    h.style.color='#c0392b'; h.textContent='✗ Ese código no está en el catálogo CIE-10 (ej. I693).';
   }else{
-    h.style.color='#c0392b';
-    h.textContent='✗ Ese código no está en el catálogo CIE-10. Escriba el código (ej. I693) o elíjalo de la lista.';
+    h.style.color='#5b6b7c'; h.textContent='Escriba el código o el nombre y elíjalo de la lista.';
   }
 }
+/* aviso detallado (al salir del campo o al intentar guardar) */
+function cie10Avisar(r){
+  const el=$('admDx'); if(!el) return;
+  const h=cie10Hint(el); if(!h) return;
+  const mapa=cie10Mapa();
+  if(r && r.estado==='ambiguo'){
+    h.style.color='#8a5a00';
+    h.textContent='Hay varios CIE-10 con ese nombre: '+r.cods.map(c=>c+' — '+mapa.get(c)).join(' / ')+'. Escriba el código exacto.';
+  }else if(r && r.estado==='no'){
+    h.style.color='#c0392b';
+    h.textContent='✗ Ese código no está en el catálogo CIE-10 (ej. I693).';
+  }else{
+    cie10Pintar();
+  }
+}
+/* buscador rápido: devuelve como máximo "max" coincidencias (sin crear miles de nodos) */
+function cie10Buscar(q, max){
+  const k=cie10Norm(q);
+  if(!k || k.length<2) return [];
+  const qc=String(q||'').toUpperCase().replace(/[.\s]/g,'');
+  const out=[], vistos=new Set(), filas=cie10Filas();
+  const push=f=>{ if(!vistos.has(f.c)){ vistos.add(f.c); out.push(f); } };
+  if(/^[A-Z]\d{0,3}$/.test(qc)){
+    /* la lista esta ordenada por codigo: salto binario al primer codigo que empieza igual */
+    let lo=0, hi=filas.length-1, pos=filas.length;
+    while(lo<=hi){ const mid=(lo+hi)>>1; if(filas[mid].c>=qc){ pos=mid; hi=mid-1; } else lo=mid+1; }
+    for(let i=pos;i<filas.length && out.length<max;i++){
+      if(filas[i].c.slice(0,qc.length)!==qc) break;
+      push(filas[i]);
+    }
+  }
+  if(out.length<max){
+    for(let i=0;i<filas.length && out.length<max;i++){ if(filas[i].n.indexOf(k)>=0) push(filas[i]); }
+  }
+  return out;
+}
+/* lista de sugerencias propia (rápida) en cualquier campo CIE-10 */
+function cie10AutocompletarEn(el){
+  if(!el || el.dataset.cieac==='1') return;
+  el.dataset.cieac='1';
+  el.removeAttribute('list');
+  el.setAttribute('autocomplete','off');
+  const box=document.createElement('div');
+  box.style.cssText='position:fixed;z-index:80;display:none;background:#fff;border:1px solid #cfd8e3;border-radius:10px;box-shadow:0 10px 26px rgba(19,41,61,.18);max-height:250px;overflow:auto;font-size:12.5px;line-height:1.35';
+  document.body.appendChild(box);
+  let items=[], sel=-1;
+  const cerrar=()=>{ box.style.display='none'; sel=-1; };
+  const ubicar=()=>{
+    const r=el.getBoundingClientRect();
+    box.style.left=Math.round(r.left)+'px';
+    box.style.top=Math.round(r.bottom+4)+'px';
+    box.style.width=Math.max(300, Math.round(r.width))+'px';
+  };
+  const pintarLista=()=>{
+    if(!items.length){ cerrar(); return; }
+    let html='';
+    items.forEach((f,i)=>{
+      const bg=(i===sel)?'background:#e8f4fa;':'';
+      html+='<div data-i="'+i+'" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid #eef2f7;'+bg+'"><b>'+escapaHtml(f.c)+'</b> — '+escapaHtml(f.d)+'</div>';
+    });
+    box.innerHTML=html;
+    ubicar(); box.style.display='block';
+  };
+  const elegir=i=>{
+    const f=items[i]; if(!f) return;
+    el.value=f.c+' - '+f.d; cerrar(); cie10Pintar();
+    try{ el.dispatchEvent(new Event('change',{bubbles:true})); }catch(e){}
+  };
+  const buscar=()=>{
+    const v=String(el.value||'').trim();
+    if(v.length<2){ items=[]; cerrar(); return; }
+    if(CIE10_ESTADO!=='listo'){ cargarCIE10(()=>{ if(document.activeElement===el) buscar(); }); }
+    items=cie10Buscar(v,25); sel=items.length?0:-1; pintarLista();
+  };
+  let timer=null;
+  const buscarLuego=()=>{ clearTimeout(timer); timer=setTimeout(buscar, 70); };
+  el.addEventListener('input', buscarLuego);
+  el.addEventListener('focus', ()=>{ cargarCIE10(); if(String(el.value||'').trim().length>=2) buscar(); });
+  el.addEventListener('blur', ()=> setTimeout(cerrar, 130));
+  box.addEventListener('mousedown', ev=>{
+    const d=ev.target && ev.target.closest ? ev.target.closest('[data-i]') : null;
+    if(d){ ev.preventDefault(); elegir(parseInt(d.getAttribute('data-i'),10)); }
+  });
+  el.addEventListener('keydown', ev=>{
+    if(box.style.display!=='block' || !items.length){
+      if(ev.key==='ArrowDown' && String(el.value||'').trim().length>=2){ ev.preventDefault(); clearTimeout(timer); buscar(); }
+      return;
+    }
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); sel=(sel+1)%items.length; pintarLista(); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); sel=(sel-1+items.length)%items.length; pintarLista(); }
+    else if(ev.key==='Enter'){ if(sel>=0){ ev.preventDefault(); elegir(sel); } }
+    else if(ev.key==='Escape'){ cerrar(); }
+  });
+  window.addEventListener('scroll', cerrar, true);
+  window.addEventListener('resize', cerrar);
+}
+function escapaHtml(t){
+  return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function cie10Autocompletar(){
+  document.querySelectorAll('input[list="cie10DL"]').forEach(el=>{ try{ cie10AutocompletarEn(el); }catch(e){} });
+}
+/* al salir del campo se completa con el código y el nombre oficiales */
 if($('admDx')){
-  $('admDx').addEventListener('input', cie10Pintar);
-  $('admDx').addEventListener('change', cie10Pintar);
-  /* al salir del campo se completa con el código y el nombre oficiales */
   $('admDx').addEventListener('blur', ()=>{
     const el=$('admDx'); const r=cie10Resolver(el.value); const mapa=cie10Mapa();
     if(r.estado==='ok' && r.cod) el.value=r.cod+' - '+mapa.get(r.cod);
-    cie10Pintar();
+    cie10Avisar(r);
   });
 }
-function cie10PorNombre(txt){
-  const r=cie10Resolver(txt);
-  return (r.estado==='ok') ? r.cod : '';
-}
+cie10Autocompletar();
 
 /* Campos OBLIGATORIOS de la admisión: son exactamente los que llevan * rojo
    en la etiqueta. No se puede guardar ni actualizar una admisión si alguno
@@ -637,11 +791,18 @@ function validarAdmision(){
   /* el diagnóstico de ingreso debe ser un CIE-10 del catálogo vigente */
   const dx=$('admDx');
   if(dx && String(dx.value||'').trim()){
+    if(CIE10_ESTADO!=='listo' && CIE10_ESTADO!=='error') cargarCIE10();
     const r=cie10Resolver(dx.value);
-    if(r.estado!=='ok'){
+    if(r.estado==='sin-catalogo'){
+      if(CIE10_ESTADO!=='error'){
+        faltan.push('Catálogo CIE-10 cargando: espere un segundo y guarde de nuevo');
+        if(!primero) primero=dx;
+      }
+    }else if(r.estado!=='ok'){
       dx.classList.add('bad');
       const escrito=String(dx.value).trim().slice(0,40);
       faltan.push('Diagnóstico de ingreso (CIE-10) — «'+escrito+'» ' + (r.estado==='ambiguo' ? 'coincide con varios códigos: escriba el código exacto' : 'no está en el catálogo'));
+      try{ cie10Avisar(r); }catch(e){}
       if(!primero) primero=dx;
     }
   }
@@ -1223,9 +1384,9 @@ function catTexto(item){ return (item[0]||'') + ' - ' + (item[1]||''); }
 function llenarDatalist(idDL, arr){
   const dl=$(idDL); if(!dl || !Array.isArray(arr)) return;
   if(dl.dataset.listo==='1') return;
-  const frag=document.createDocumentFragment();
-  arr.forEach(it=>{ const o=document.createElement('option'); o.value=catTexto(it); frag.appendChild(o); });
-  dl.appendChild(frag); dl.dataset.listo='1';
+  let html='';
+  for(let i=0;i<arr.length;i++) html+='<option value="'+escapaHtml(catTexto(arr[i]))+'"></option>';
+  dl.innerHTML=html; dl.dataset.listo='1';
 }
 /* Conecta un buscador CUPS a un textarea destino: al elegir una opción del
    listado (o escribir y salir), agrega la línea al textarea y limpia el buscador. */
@@ -1245,7 +1406,6 @@ function cupsWire(input, destino, catalogo){
 }
 function inicializarCatalogos(){
   try{
-    llenarDatalist('cie10DL', window.CIE10);
     llenarDatalist('cupsAyudaDL', window.CUPS_AYUDA);
     llenarDatalist('cupsOrdenesDL', window.CUPS_ORDENES);
     const pb=$('hcParaBuscar'); const para=$('hcPara');
