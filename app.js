@@ -569,8 +569,10 @@ $('formAdm').addEventListener('submit', (e)=>{
     r.estado = r.estado || 'activa';
     r.editadoPor=(CURRENT&&CURRENT.usuario)||''; r.editadoEl=new Date().toISOString();
     store.set('admisiones',l);
+    /* al actualizar, el formulario se autolimpia: queda listo para una nueva admisión */
+    cancelarEdicionAdm(); limpiarAdm(false);
     flash($('admMsg'),'Admisión actualizada correctamente.','ok');
-    cancelarEdicionAdm(); renderAdm(); refreshPacList(); return;
+    renderAdm(); refreshPacList(); return;
   }
 
   const reg=Object.assign({
