@@ -493,6 +493,111 @@ function datosAdmForm(){
   };
 }
 
+/* ---------- CIE-10 vigente: catálogo completo y validación del diagnóstico ----------
+   El diagnóstico de ingreso SOLO se acepta si su código existe en el catálogo
+   CIE-10 cargado (tabla oficial de referencia). Si no está, no deja guardar. */
+let CIE10_MAPA = null;
+let CIE10_POR_NOMBRE = null;
+
+function cie10Mapa(){
+  if(CIE10_MAPA) return CIE10_MAPA;
+  CIE10_MAPA = new Map();
+  const arr = Array.isArray(window.CIE10) ? window.CIE10 : [];
+  arr.forEach(it=>{
+    const c=String((it&&it[0])||'').toUpperCase().replace(/[.\s]/g,'');
+    if(c) CIE10_MAPA.set(c, (it[1]||''));
+  });
+  return CIE10_MAPA;
+}
+function cie10Norm(t){
+  return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+}
+function cie10Nombres(){
+  if(CIE10_POR_NOMBRE) return CIE10_POR_NOMBRE;
+  CIE10_POR_NOMBRE = new Map();
+  cie10Mapa().forEach((desc,cod)=>{ const k=cie10Norm(desc); if(k && !CIE10_POR_NOMBRE.has(k)) CIE10_POR_NOMBRE.set(k,cod); });
+  return CIE10_POR_NOMBRE;
+}
+/* saca el código exacto de lo escrito: "I69.3", "i693", "I693 - Secuelas..." */
+function cie10Codigo(txt){
+  const bruto=String(txt||'').trim();
+  if(!bruto) return '';
+  let token=bruto.split(/\s+-\s+|\s+/)[0];                      /* primera palabra */
+  token=token.toUpperCase().replace(/[.:;,]+$/,'').replace(/[.\s]/g,'');
+  if(!/^[A-Z]\d{2}[0-9X]?$/.test(token)) return '';             /* 3 o 4 caracteres exactos */
+  if(token.length===3) token+='X';                              /* formato de 4 caracteres (Colombia) */
+  return token;
+}
+/* resuelve lo escrito: ok / vacio / ambiguo / no */
+function cie10Resolver(txt){
+  const v=String(txt||'').trim();
+  if(!v) return {estado:'vacio'};
+  const mapa=cie10Mapa();
+  if(!mapa.size) return {estado:'ok', cod:'', desc:''};
+  const cod=cie10Codigo(v);
+  if(cod && mapa.has(cod)) return {estado:'ok', cod, desc:mapa.get(cod)};
+  const k=cie10Norm(v), idx=cie10Nombres();
+  if(k){
+    if(idx.has(k)){ const c=idx.get(k); return {estado:'ok', cod:c, desc:mapa.get(c)}; }
+    const hits=[], gener=[];
+    idx.forEach((c,nom)=>{
+      if(nom.indexOf(k)!==0) return;
+      hits.push(c);
+      if(/^\s*[\(,]/.test(nom.slice(k.length))) gener.push(c);   /* "…(primaria)", "…, no especificada" */
+    });
+    if(hits.length===1) return {estado:'ok', cod:hits[0], desc:mapa.get(hits[0])};
+    if(gener.length===1) return {estado:'ok', cod:gener[0], desc:mapa.get(gener[0])};
+    if(hits.length>1) return {estado:'ambiguo', cods:hits.slice(0,4)};
+  }
+  return {estado:'no'};
+}
+function cie10Existe(txt){
+  return cie10Resolver(txt).estado==='ok';
+}
+function cie10Hint(el){
+  if(!el) return null;
+  let h=$('admDxHint');
+  if(!h){
+    h=document.createElement('div'); h.id='admDxHint';
+    h.style.cssText='margin-top:4px;font-size:11.5px;line-height:1.35;display:none';
+    if(el.parentNode) el.parentNode.appendChild(h);
+  }
+  return h;
+}
+/* mensaje en vivo debajo del campo */
+function cie10Pintar(){
+  const el=$('admDx'); if(!el) return;
+  const h=cie10Hint(el); if(!h) return;
+  const r=cie10Resolver(el.value);
+  const mapa=cie10Mapa();
+  if(r.estado==='vacio' || !mapa.size){ h.style.display='none'; h.textContent=''; return; }
+  h.style.display='block';
+  if(r.estado==='ok'){
+    h.style.color='#0b7fa6'; h.textContent='✓ '+(r.cod ? r.cod+' — '+r.desc : '');
+    el.classList.remove('bad');
+  }else if(r.estado==='ambiguo'){
+    h.style.color='#8a5a00';
+    h.textContent='Hay varios CIE-10 con ese nombre: '+r.cods.map(c=>c+' — '+mapa.get(c)).join('  /  ')+'. Escriba el código exacto.';
+  }else{
+    h.style.color='#c0392b';
+    h.textContent='✗ Ese código no está en el catálogo CIE-10. Escriba el código (ej. I693) o elíjalo de la lista.';
+  }
+}
+if($('admDx')){
+  $('admDx').addEventListener('input', cie10Pintar);
+  $('admDx').addEventListener('change', cie10Pintar);
+  /* al salir del campo se completa con el código y el nombre oficiales */
+  $('admDx').addEventListener('blur', ()=>{
+    const el=$('admDx'); const r=cie10Resolver(el.value); const mapa=cie10Mapa();
+    if(r.estado==='ok' && r.cod) el.value=r.cod+' - '+mapa.get(r.cod);
+    cie10Pintar();
+  });
+}
+function cie10PorNombre(txt){
+  const r=cie10Resolver(txt);
+  return (r.estado==='ok') ? r.cod : '';
+}
+
 /* Campos OBLIGATORIOS de la admisión: son exactamente los que llevan * rojo
    en la etiqueta. No se puede guardar ni actualizar una admisión si alguno
    queda vacío (tampoco en modo edición). */
@@ -529,6 +634,17 @@ function validarAdmision(){
     if(el) el.classList.toggle('bad', !ok);
     if(!ok){ faltan.push(etiqueta); if(!primero && el) primero=el; }
   });
+  /* el diagnóstico de ingreso debe ser un CIE-10 del catálogo vigente */
+  const dx=$('admDx');
+  if(dx && String(dx.value||'').trim()){
+    const r=cie10Resolver(dx.value);
+    if(r.estado!=='ok'){
+      dx.classList.add('bad');
+      const escrito=String(dx.value).trim().slice(0,40);
+      faltan.push('Diagnóstico de ingreso (CIE-10) — «'+escrito+'» ' + (r.estado==='ambiguo' ? 'coincide con varios códigos: escriba el código exacto' : 'no está en el catálogo'));
+      if(!primero) primero=dx;
+    }
+  }
   return { faltan, primero };
 }
 /* al corregir un campo se le quita la marca roja */
