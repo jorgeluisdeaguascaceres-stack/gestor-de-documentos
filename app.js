@@ -493,11 +493,62 @@ function datosAdmForm(){
   };
 }
 
+/* Campos OBLIGATORIOS de la admisión: son exactamente los que llevan * rojo
+   en la etiqueta. No se puede guardar ni actualizar una admisión si alguno
+   queda vacío (tampoco en modo edición). */
+const ADM_OBLIGATORIOS = [
+  ['admTipoDoc','Tipo de documento'],
+  ['admDoc','Número de documento'],
+  ['admN1','Primer nombre'],
+  ['admA1','Primer apellido'],
+  ['admNac','Fecha de nacimiento'],
+  ['admSexo','Sexo'],
+  ['admTel','Teléfono'],
+  ['admEps','EPS / Aseguradora'],
+  ['admReg','Régimen'],
+  ['admDx','Diagnóstico de ingreso (CIE-10)'],
+  ['admPais','País'],
+  ['admDepto','Departamento'],
+  ['admMunicipio','Municipio'],
+  ['admBarrio','Barrio'],
+  ['admDir','Dirección']
+];
+/* valor real de un campo: recorta espacios y trata "—" como vacío en las listas */
+function valorObligatorio(el){
+  if(!el) return '';
+  const v=String(el.value==null?'':el.value).trim();
+  if(el.tagName==='SELECT' && (v===''||v==='—'||v==='-')) return '';
+  return v;
+}
+/* revisa todos los obligatorios, pinta en rojo los que faltan y devuelve la lista */
+function validarAdmision(){
+  const faltan=[]; let primero=null;
+  ADM_OBLIGATORIOS.forEach(([id,etiqueta])=>{
+    const el=$(id);
+    const ok=!!valorObligatorio(el);
+    if(el) el.classList.toggle('bad', !ok);
+    if(!ok){ faltan.push(etiqueta); if(!primero && el) primero=el; }
+  });
+  return { faltan, primero };
+}
+/* al corregir un campo se le quita la marca roja */
+['input','change'].forEach(t=> $('formAdm').addEventListener(t, (ev)=>{
+  const el=ev.target; if(el && el.classList && el.classList.contains('bad') && valorObligatorio(el)) el.classList.remove('bad');
+}, true));
+
 $('formAdm').addEventListener('submit', (e)=>{
   e.preventDefault();
+  const rev=validarAdmision();
+  if(rev.faltan.length){
+    flash($('admMsg'), 'Faltan datos obligatorios: '+rev.faltan.join(', ')+'.','err');
+    alert('Faltan datos obligatorios de la admisión:\n\n• '+rev.faltan.join('\n• ')+'\n\nComplete los campos marcados con * (rojo) para poder guardar.');
+    if(rev.primero){
+      try{ rev.primero.scrollIntoView({behavior:'smooth',block:'center'}); }catch(_){}
+      try{ rev.primero.focus({preventScroll:true}); }catch(_){ try{ rev.primero.focus(); }catch(__){} }
+    }
+    return;
+  }
   const f=datosAdmForm();
-  [['admDoc',f.doc],['admN1',f.n1],['admA1',f.a1]].forEach(([id,v])=>{ if($(id)) $(id).classList.toggle('bad', !v); });
-  if(!f.doc||!f.n1||!f.a1){ flash($('admMsg'),'Completa documento, primer nombre y primer apellido.','err'); return; }
 
   /* --- anti-duplicados: un paciente solo puede tener UNA atención activa --- */
   const dup=atencionActivaDeDoc(f.doc, editAdmId);
