@@ -655,43 +655,62 @@ function cie10Avisar(r){
     cie10Pintar();
   }
 }
-/* buscador rápido: devuelve como máximo "max" coincidencias (sin crear miles de nodos) */
+/* buscador rápido de CIE-10. Devuelve hasta "max" filas en "lista" y en
+   "cuenta.total" cuántas coincidencias hay en total (para avisar "mostrando
+   X de Y" y poder bajar por toda la lista sin cortarse en 25). */
 function cie10Buscar(q, max){
+  const cuenta={ total:0 };
   const k=cie10Norm(q);
-  if(!k || k.length<2) return [];
+  if(!k || k.length<2) return { lista:[], total:0 };
   const qc=String(q||'').toUpperCase().replace(/[.\s]/g,'');
   const out=[], vistos=new Set(), filas=cie10Filas();
-  const push=f=>{ if(!vistos.has(f.c)){ vistos.add(f.c); out.push(f); } };
-  if(/^[A-Z]\d{0,3}$/.test(qc)){
+  const push=f=>{ if(!vistos.has(f.c)){ vistos.add(f.c); cuenta.total++; if(out.length<max) out.push(f); } };
+  /* código: "J0", "J00", "I10X"... (empieza por letra y sigue con dígitos/X) */
+  if(/^[A-Z][0-9X]{0,3}$/.test(qc)){
     /* la lista esta ordenada por codigo: salto binario al primer codigo que empieza igual */
     let lo=0, hi=filas.length-1, pos=filas.length;
     while(lo<=hi){ const mid=(lo+hi)>>1; if(filas[mid].c>=qc){ pos=mid; hi=mid-1; } else lo=mid+1; }
-    for(let i=pos;i<filas.length && out.length<max;i++){
+    for(let i=pos;i<filas.length;i++){
       if(filas[i].c.slice(0,qc.length)!==qc) break;
       push(filas[i]);
     }
   }
-  if(out.length<max){
-    for(let i=0;i<filas.length && out.length<max;i++){ if(filas[i].n.indexOf(k)>=0) push(filas[i]); }
-  }
-  return out;
+  /* nombre: todas las descripciones que contengan lo escrito */
+  for(let i=0;i<filas.length;i++){ if(filas[i].n.indexOf(k)>=0) push(filas[i]); }
+  return { lista:out, total:cuenta.total };
 }
-/* lista de sugerencias propia (rápida) en cualquier campo CIE-10 */
+/* lista de sugerencias propia (rápida) en cualquier campo CIE-10.
+   - Se ancla al campo y se reubica al hacer scroll (antes: cualquier scroll
+     cerraba la lista, por eso no se podía bajar a ver las opciones de abajo).
+   - Si abajo no cabe, se abre hacia arriba.
+   - Muestra todas las coincidencias (hasta 200) y avisa si hay más. */
 function cie10AutocompletarEn(el){
   if(!el || el.dataset.cieac==='1') return;
   el.dataset.cieac='1';
   el.removeAttribute('list');
   el.setAttribute('autocomplete','off');
+  const LIMITE=200;
   const box=document.createElement('div');
-  box.style.cssText='position:fixed;z-index:80;display:none;background:#fff;border:1px solid #cfd8e3;border-radius:10px;box-shadow:0 10px 26px rgba(19,41,61,.18);max-height:250px;overflow:auto;font-size:12.5px;line-height:1.35';
+  box.style.cssText='position:fixed;z-index:80;display:none;background:#fff;border:1px solid #cfd8e3;border-radius:10px;box-shadow:0 10px 26px rgba(19,41,61,.18);overflow:auto;overscroll-behavior:contain;font-size:12.5px;line-height:1.35';
   document.body.appendChild(box);
-  let items=[], sel=-1;
+  let items=[], sel=-1, total=0;
   const cerrar=()=>{ box.style.display='none'; sel=-1; };
   const ubicar=()=>{
     const r=el.getBoundingClientRect();
-    box.style.left=Math.round(r.left)+'px';
-    box.style.top=Math.round(r.bottom+4)+'px';
+    const m=8;
+    const abajo=window.innerHeight - r.bottom - m;
+    const arriba=r.top - m;
     box.style.width=Math.max(300, Math.round(r.width))+'px';
+    box.style.left=Math.max(8, Math.round(r.left))+'px';
+    if(abajo >= 180 || abajo >= arriba){
+      box.style.top=Math.round(r.bottom+4)+'px';
+      box.style.bottom='auto';
+      box.style.maxHeight=Math.max(120, Math.min(300, abajo))+'px';
+    }else{
+      box.style.bottom=Math.round(window.innerHeight - r.top + 4)+'px';
+      box.style.top='auto';
+      box.style.maxHeight=Math.max(120, Math.min(300, arriba))+'px';
+    }
   };
   const pintarLista=()=>{
     if(!items.length){ cerrar(); return; }
@@ -700,6 +719,9 @@ function cie10AutocompletarEn(el){
       const bg=(i===sel)?'background:#e8f4fa;':'';
       html+='<div data-i="'+i+'" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid #eef2f7;'+bg+'"><b>'+escapaHtml(f.c)+'</b> — '+escapaHtml(f.d)+'</div>';
     });
+    if(total>items.length){
+      html+='<div style="padding:7px 10px;color:#5b6b7c;font-size:11.5px;background:#f4f9fd">Mostrando '+items.length+' de '+total+' coincidencias. Escriba más letras para acotar la lista.</div>';
+    }
     box.innerHTML=html;
     ubicar(); box.style.display='block';
   };
@@ -710,9 +732,10 @@ function cie10AutocompletarEn(el){
   };
   const buscar=()=>{
     const v=String(el.value||'').trim();
-    if(v.length<2){ items=[]; cerrar(); return; }
+    if(v.length<2){ items=[]; total=0; cerrar(); return; }
     if(CIE10_ESTADO!=='listo'){ cargarCIE10(()=>{ if(document.activeElement===el) buscar(); }); }
-    items=cie10Buscar(v,25); sel=items.length?0:-1; pintarLista();
+    const r=cie10Buscar(v,LIMITE);
+    items=r.lista; total=r.total; sel=items.length?0:-1; pintarLista();
   };
   let timer=null;
   const buscarLuego=()=>{ clearTimeout(timer); timer=setTimeout(buscar, 70); };
@@ -728,13 +751,23 @@ function cie10AutocompletarEn(el){
       if(ev.key==='ArrowDown' && String(el.value||'').trim().length>=2){ ev.preventDefault(); clearTimeout(timer); buscar(); }
       return;
     }
-    if(ev.key==='ArrowDown'){ ev.preventDefault(); sel=(sel+1)%items.length; pintarLista(); }
-    else if(ev.key==='ArrowUp'){ ev.preventDefault(); sel=(sel-1+items.length)%items.length; pintarLista(); }
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); sel=(sel+1)%items.length; pintarLista();
+      const act=box.querySelector('[data-i="'+sel+'"]'); if(act && act.scrollIntoView) act.scrollIntoView({block:'nearest'}); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); sel=(sel-1+items.length)%items.length; pintarLista();
+      const act=box.querySelector('[data-i="'+sel+'"]'); if(act && act.scrollIntoView) act.scrollIntoView({block:'nearest'}); }
     else if(ev.key==='Enter'){ if(sel>=0){ ev.preventDefault(); elegir(sel); } }
     else if(ev.key==='Escape'){ cerrar(); }
   });
-  window.addEventListener('scroll', cerrar, true);
-  window.addEventListener('resize', cerrar);
+  /* el scroll DENTRO de la lista no la cierra; si se mueve la pantalla (modal),
+     la lista acompaña al campo. Si el campo sale de vista, se cierra. */
+  window.addEventListener('scroll', ev=>{
+    if(box.style.display!=='block') return;
+    if(ev && ev.target && ev.target.nodeType===1 && box.contains(ev.target)) return;
+    const r=el.getBoundingClientRect();
+    if(r.bottom<0 || r.top>window.innerHeight){ cerrar(); return; }
+    ubicar();
+  }, true);
+  window.addEventListener('resize', ()=>{ if(box.style.display==='block') ubicar(); });
 }
 function escapaHtml(t){
   return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
