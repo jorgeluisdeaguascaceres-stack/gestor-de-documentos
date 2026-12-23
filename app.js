@@ -16,7 +16,7 @@ const store = {
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 function fmtFecha(iso){
   if(!iso) return '—';
-  const d = new Date(iso);
+  const d = new Date(String(iso).replace(' ','T'));
   if(isNaN(d)) return iso;
   return d.toLocaleString('es-CO',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
 }
@@ -33,8 +33,8 @@ function edadAnios(nacIso, refIso){
 }
 function td(text, cls){ const c=document.createElement('td'); if(cls)c.className=cls; c.textContent=(text==null||text==='')?'—':String(text); return c; }
 /* ISO -> valor de <input datetime-local> (hora local) y viceversa */
-function isoToLocalInput(iso){ const d=iso?new Date(iso):new Date(); if(isNaN(d)) return ''; const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,16); }
-function localInputToIso(val){ if(!val) return new Date().toISOString(); const d=new Date(val); return isNaN(d)?new Date().toISOString():d.toISOString(); }
+function isoToLocalInput(iso){ const d=iso?new Date(iso):new Date(); if(isNaN(d)) return ''; const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,16).replace('T',' '); }
+function localInputToIso(val){ if(!val) return new Date().toISOString(); const d=new Date(String(val).replace(' ','T')); return isNaN(d)?new Date().toISOString():d.toISOString(); }
 function flash(el, texto, tipo){ el.textContent=texto; el.className='msg'+(tipo?(' '+tipo):''); if(texto){ setTimeout(()=>{ if(el.textContent===texto){el.textContent='';el.className='msg';} }, 4000); } }
 
 /* ============================================================
@@ -364,7 +364,7 @@ function ubicacionAdm(a){
 }
 function fechaAdmInput(val){
   if(!val) return '';
-  if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(val)) return val;   /* formato del input */
+  if(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/.test(val)) return String(val).replace('T',' ');   /* formato del input */
   return isoToLocalInput(val);                                   /* ISO antiguo/UTC */
 }
 /* aviso visible debajo del documento cuando ya existe una atención activa */
@@ -908,7 +908,7 @@ function limpiarAdm(keepFecha){
   mostrarAvisoDuplicado(null);
   if(!keepFecha && $('admFecha')){
     const n=new Date(); n.setMinutes(n.getMinutes()-n.getTimezoneOffset());
-    $('admFecha').value=n.toISOString().slice(0,16);   /* el campo es de solo lectura: se deja la hora actual */
+    $('admFecha').value=n.toISOString().slice(0,16).replace('T',' ');   /* el campo es de solo lectura: se deja la hora actual */
   }
 }
 $('admLimpiar').addEventListener('click', ()=>{ limpiarAdm(false); cancelarEdicionAdm(); flash($('admMsg'),''); });
@@ -1303,7 +1303,7 @@ function renderReg(){
 /* campos del formulario estructurado de Historia Clínica */
 const HC_FIELDS = ['hcMotivo','hcEnf','hcTA','hcFC','hcFR','hcT','hcSat','hcPeso','hcTalla','hcIMC',
   'hcDxNut','hcAntPer','hcAntFam','hcAlerg','hcQuir','hcGineco','hcExGen','hcExCab','hcExTorax',
-  'hcExAbd','hcExGen2','hcExExt','hcExSNC','hcExPiel','hcDxPrincipal','hcDxRelacionado','hcDx','hcPlan','hcPara','hcFormula'];
+  'hcExAbd','hcExGen2','hcExExt','hcExSNC','hcExPiel','hcAnalisis','hcDxPrincipal','hcDxRelacionado','hcDx','hcPlan','hcPara','hcFormula'];
 /* textos "normal" predeterminados del examen físico */
 const HC_NORMALES = {
   hcExGen:'Paciente en buen estado general, consciente, orientado en las tres esferas, hidratado, afebril, con adecuada perfusión.',
@@ -1372,6 +1372,7 @@ function hcValidarObligatorios(hc){
     ['hcExExt','Examen físico – Extremidades'],
     ['hcExSNC','Examen físico – Sistema nervioso central'],
     ['hcExPiel','Examen físico – Piel y faneras'],
+    ['hcAnalisis','Análisis'],
     ['hcDxPrincipal','Diagnóstico principal (CIE-10)'],
     ['hcPlan','Plan de manejo']
   ];
@@ -2054,6 +2055,7 @@ function cuerpoHistoria(ctx, hc){
   ctx.campo('Extremidades', hc.hcExExt);
   ctx.campo('Sistema nervioso central', hc.hcExSNC);
   ctx.campo('Piel y faneras', hc.hcExPiel);
+  ctx.band('Análisis'); ctx.campo('', hc.hcAnalisis);
   ctx.band('Diagnóstico');
   ctx.campo('Diagnóstico principal (CIE-10)', hc.hcDxPrincipal || '—');
   if((hc.hcDxRelacionado||'').trim()) ctx.campo('Diagnóstico relacionado (CIE-10)', hc.hcDxRelacionado);
@@ -2168,6 +2170,7 @@ function hcPreview(id){
     prevSeccion(card,'Signos vitales', vit.filter(v=>v[1]).map(v=>v[0]+' '+v[1]).join('   ')||'—');
     prevSeccion(card,'Antecedentes personales', hc.hcAntPer);
     prevSeccion(card,'Examen físico – Abdomen', hc.hcExAbd);
+    prevSeccion(card,'Análisis', hc.hcAnalisis);
     prevSeccion(card,'Diagnóstico', (hc.hcDx||'').split(/\n+/).filter(Boolean).join('; '));
     prevSeccion(card,'Plan', hc.hcPlan);
   }));
@@ -2725,8 +2728,8 @@ if($('epsLimpiar')) $('epsLimpiar').addEventListener('click', ()=>{ epsLimpiarFo
 /* ============================================================
    FECHA + HORA EMERGENTE · con botón "Aceptar" para confirmar
    Se engancha a cualquier input .dtpick (texto, readonly).
-   El valor del input queda como AAAA-MM-DDTHH:MM (igual que un
-   datetime-local), así NO se rompe el guardado existente.
+   El valor del input queda como AAAA-MM-DD HH:MM (con espacio, sin la "T"
+   en el medio). Los lectores aceptan espacio o "T", así no se rompe el guardado.
    El usuario elige fecha + hora y confirma con "Aceptar": ya no
    hay que hacer clic fuera de la página.
    ============================================================ */
@@ -2769,7 +2772,7 @@ if($('epsLimpiar')) $('epsLimpiar').addEventListener('click', ()=>{ epsLimpiarFo
     next.addEventListener('click', ()=>{ view.setMonth(view.getMonth()+1); paint(title, grid); });
     borrar.addEventListener('click', ()=>{ if(target){ target.value=''; target.dispatchEvent(new Event('change',{bubbles:true})); } cerrar(); });
     ahora.addEventListener('click', ()=>{ const n=new Date(); selDay=new Date(n.getFullYear(),n.getMonth(),n.getDate()); view=new Date(selDay); hSel.value=n.getHours(); mSel.value=n.getMinutes(); paint(title, grid); });
-    aceptar.addEventListener('click', ()=>{ if(target){ if(selDay){ target.value=dIso(selDay)+'T'+pad(+hSel.value)+':'+pad(+mSel.value); } target.dispatchEvent(new Event('change',{bubbles:true})); } cerrar(); });
+    aceptar.addEventListener('click', ()=>{ if(target){ if(selDay){ target.value=dIso(selDay)+' '+pad(+hSel.value)+':'+pad(+mSel.value); } target.dispatchEvent(new Event('change',{bubbles:true})); } cerrar(); });
     pop._title=title; pop._grid=grid;
   }
 
@@ -2820,7 +2823,7 @@ if($('epsLimpiar')) $('epsLimpiar').addEventListener('click', ()=>{ epsLimpiarFo
 /* ---------- arranque ---------- */
 function init(){
   const now = new Date(); now.setMinutes(now.getMinutes()-now.getTimezoneOffset());
-  if($('admFecha')) $('admFecha').value = now.toISOString().slice(0,16);
+  if($('admFecha')) $('admFecha').value = now.toISOString().slice(0,16).replace('T',' ');
   try{ admPintarDepartamentos('Magdalena','Fundación'); }catch(e){}   /* Colombia · Magdalena · Fundación */
   repararPerms();
   inicializarCatalogos();
