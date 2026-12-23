@@ -1525,7 +1525,7 @@ function abrirNota(id, ro){
     $('notaTit').textContent='Nueva '+(regTipo||'nota').toLowerCase();
     $('ntTipo').value=regTipo; $('ntPac').value=regPac.nombre||'—'; $('ntDoc').value=regPac.doc;
     $('ntMed').value=(CURRENT&&(CURRENT.nombre||CURRENT.usuario))||''; $('ntTexto').value=''; $('ntFecha').value=isoToLocalInput();
-    if($('ntTurno')) $('ntTurno').value='';   /* por defecto: No aplica / Visita puntual */
+    if($('ntTurno')){ $('ntTurno').value=''; $('ntTurno').classList.remove('bad'); }   /* por defecto: sin turno (se exige al guardar) */
     hcToggle(regTipo);
     $('notaGuardar').textContent='Guardar nota';
   }
@@ -1546,6 +1546,8 @@ function cerrarNota(){ $('ovNota').hidden=true; editNotaId=null; soloLectura=fal
 $('regNueva').addEventListener('click', ()=> abrirNota());
 $('notaX').addEventListener('click', cerrarNota);
 $('notaCancel').addEventListener('click', cerrarNota);
+/* al elegir el turno se quita la marca roja de "falta" */
+if($('ntTurno')) $('ntTurno').addEventListener('change', ()=>{ if(($('ntTurno').value||'').trim()) $('ntTurno').classList.remove('bad'); });
 /* Finalizar: guarda y deja la nota CERRADA (con confirmación previa) */
 if($('notaFinalizar')) $('notaFinalizar').addEventListener('click', ()=>{
   if(soloLectura) return;
@@ -1584,6 +1586,16 @@ $('formNota').addEventListener('submit', (e)=>{
     HC_FIELDS.forEach(id=>{ const el=$(id); if(el) el.classList.remove('bad'); });
     texto=hcResumen(hc);
   } else {
+    /* Turno de enfermería: OBLIGATORIO en la Nota de enfermería */
+    if(esEnf(tipo)){
+      const selT=$('ntTurno');
+      if(!selT || !String(selT.value||'').trim()){
+        if(selT){ selT.classList.add('bad'); try{ selT.scrollIntoView({behavior:'smooth',block:'center'}); selT.focus({preventScroll:true}); }catch(_){ try{ selT.focus(); }catch(e){} } }
+        flash($('ntMsg'),'Falta el turno: seleccione el turno de la nota de enfermería.','err');
+        return;
+      }
+      selT.classList.remove('bad');
+    }
     texto=$('ntTexto').value.trim();
     const ta=$('ntTexto');
     if(!texto){
